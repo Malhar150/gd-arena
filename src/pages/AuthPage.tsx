@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Logo } from '../components/Logo'
 import { buttonClass } from '../components/ui/button'
+import { inputClass } from '../components/ui/input'
 import { friendlyAuthError, MIN_PASSWORD_LENGTH, signIn, signUp } from '../features/auth/authApi'
+import { MAX_NAME_LENGTH, validateDisplayName } from '../features/profile/useProfile'
 
 type Mode = 'login' | 'signup'
 
@@ -20,10 +22,6 @@ const copy: Record<Mode, { title: string; subtitle: string; submit: string; busy
     busy: 'Creating account…',
   },
 }
-
-const inputClass =
-  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 ' +
-  'focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/30'
 
 /**
  * Login and sign-up share one form. After a successful sign-in, <GuestOnly>
@@ -45,8 +43,9 @@ export function AuthPage({ mode }: { mode: Mode }) {
     setError(null)
     setNotice(null)
 
-    if (isSignup && name.trim().length === 0) {
-      setError('Please enter your name.')
+    const nameProblem = isSignup ? validateDisplayName(name) : null
+    if (nameProblem) {
+      setError(nameProblem)
       return
     }
     if (isSignup && password.length < MIN_PASSWORD_LENGTH) {
@@ -92,7 +91,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 className={inputClass}
                 type="text"
                 autoComplete="name"
-                maxLength={60}
+                maxLength={MAX_NAME_LENGTH}
                 value={name}
                 onChange={e => setName(e.target.value)}
                 placeholder="What should the panel call you?"
