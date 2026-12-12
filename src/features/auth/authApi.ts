@@ -20,12 +20,20 @@ export const MIN_PASSWORD_LENGTH = 8
  *
  * Returns whether the user still has to confirm their email before logging in
  * (only when "Confirm email" is switched on in Supabase Auth settings).
+ *
+ * The confirmation link sends the user back to the site they signed up on
+ * (localhost in development, the Vercel URL in production). Supabase only
+ * honours this if the URL is listed under Authentication -> URL Configuration
+ * -> Redirect URLs; otherwise it falls back to the project's Site URL.
  */
 export async function signUp({ name, email, password }: SignUpInput) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { display_name: name.trim() } },
+    options: {
+      data: { display_name: name.trim() },
+      emailRedirectTo: `${window.location.origin}/app`,
+    },
   })
   if (error) throw error
   return { needsEmailConfirmation: data.session === null }
