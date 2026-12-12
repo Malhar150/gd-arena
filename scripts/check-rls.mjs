@@ -129,11 +129,14 @@ check('Logged-out visitors see no GDs', (anonGds.data?.length ?? 0) === 0, `rows
 const judgeForB = await invokeJudge(b.client, sessionId)
 check("User B cannot get user A's GD judged", judgeForB.status === 404, `HTTP ${judgeForB.status}`)
 
+// The test GD has only a few words, so it is scored with the low caps for a near-silent GD.
+// (This makes one real LLM call.)
 const judgeForA = await invokeJudge(a.client, sessionId)
+const judgedA = judgeForA.data?.scorecard?.judgement
 check(
-  'User A gets a scorecard for their ended GD',
-  judgeForA.status === 200 && judgeForA.data?.scorecard?.judgement?.status === 'not_enough_speech',
-  `HTTP ${judgeForA.status}, ${judgeForA.data?.scorecard?.judgement?.status}`,
+  'User A gets a capped scorecard for their near-silent GD',
+  judgeForA.status === 200 && judgedA?.status === 'scored' && judgedA.overall <= 20 && !judgedA.best,
+  `HTTP ${judgeForA.status}, ${judgedA?.status}, overall ${judgedA?.overall}`,
 )
 
 const ownCard = await a.client.from('gd_scorecards').select('session_id').eq('session_id', sessionId)

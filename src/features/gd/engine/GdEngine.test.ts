@@ -76,7 +76,7 @@ describe('GdEngine', () => {
     engine.stop()
   })
 
-  it('plays the panel lines one at a time, 2 to 5 seconds apart, with a typing indicator first', async () => {
+  it('plays the panel lines one at a time, 1.5 to 4 seconds apart, with a typing indicator first', async () => {
     const { engine, speakers } = setup()
     engine.start()
     await advance(10_000)
@@ -87,8 +87,8 @@ describe('GdEngine', () => {
     expect(speakers().slice(0, 4)).toEqual(['ananya', 'vikram', 'arjun', 'kabir'])
     for (let i = 2; i < 4; i++) {
       const gap = messages[i].at - messages[i - 1].at
-      expect(gap).toBeGreaterThanOrEqual(2_000)
-      expect(gap).toBeLessThanOrEqual(5_250)
+      expect(gap).toBeGreaterThanOrEqual(1_500)
+      expect(gap).toBeLessThanOrEqual(4_250)
     }
     engine.stop()
   })
@@ -202,6 +202,59 @@ describe('GdEngine', () => {
     await advance(65_000)
     expect(engine.getSnapshot().phase).toBe('ended')
     expect(ended).toEqual(['time_up'])
+  })
+
+  it('waits while the user is away from the tab, then carries on where it left off', async () => {
+    const { engine, requests } = setup()
+    engine.start()
+    await advance(15_000)
+    const shown = engine.getSnapshot().messages.length
+    const asked = requests.length
+    expect(shown).toBeGreaterThan(1)
+
+    engine.setAway(true)
+    await advance(90_000)
+    expect(engine.getSnapshot().messages).toHaveLength(shown)
+    expect(requests).toHaveLength(asked)
+    expect(engine.getSnapshot().secondsLeft).toBeLessThanOrEqual(5 * 60 - 105)
+
+    engine.setAway(false)
+    await advance(6_000)
+    expect(engine.getSnapshot().messages.length).toBeGreaterThan(shown)
+    engine.stop()
+  })
+
+  it('does not close the conclusion window while the user is away', async () => {
+    const { engine, ended } = setup()
+    engine.start()
+    await advance(5 * 60_000 + 25_000)
+    expect(engine.getSnapshot().phase).toBe('user_conclusion')
+    const left = engine.getSnapshot().conclusionSecondsLeft!
+
+    engine.setAway(true)
+    await advance(5 * 60_000)
+    expect(engine.getSnapshot().phase).toBe('user_conclusion')
+
+    engine.setAway(false)
+    expect(engine.getSnapshot().conclusionSecondsLeft).toBe(left)
+    expect(engine.sendUserMessage('To conclude, hybrid wins.')).toBe(true)
+    await advance(5_000)
+    expect(ended).toEqual(['time_up'])
+  })
+
+  it('if time runs out while the user is away, the conclusions start when they are back', async () => {
+    const { engine, speakers } = setup()
+    engine.start()
+    await advance(4 * 60_000)
+    engine.setAway(true)
+    await advance(3 * 60_000)
+    expect(engine.getSnapshot().phase).toBe('conclusions')
+    const before = speakers().length
+
+    engine.setAway(false)
+    await advance(25_000)
+    expect(speakers().length).toBeGreaterThan(before)
+    expect(engine.getSnapshot().phase).toBe('user_conclusion')
   })
 
   it('survives being stopped and started again (React StrictMode does this) without repeating the opening', async () => {

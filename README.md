@@ -10,7 +10,8 @@ Live at **https://trygdarena.vercel.app**
 - Phase 2: the live GD. Setup screen, a text discussion with 5 AI characters run by a hidden
   "director", timer, cut-ins, invitations to speak, conclusions, and a saved transcript.
 - Phase 3: the scorecard. Numbers measured in code, one LLM judgement with scores, your best and
-  weakest moments quoted word for word, three tips, and a results page with the full transcript.
+  weakest moments quoted word for word, the moment you should have spoken up (with a model answer),
+  three tips with a line to try, and a results page with the full transcript.
 - Next: phase 4 (dashboard history and landing hero), phase 5 (full deployment guide).
 
 ## Stack
@@ -39,7 +40,7 @@ the panel then speaks canned lines. This flag only works in `npm run dev` and is
 | Function | What it does |
 | --- | --- |
 | `gd-director` | Picks who speaks next and writes their lines (one Gemini call per batch of 1-3 lines) |
-| `gd-judge` | Scores a finished GD and saves the scorecard (one Gemini call per GD, none if you said under 20 words) |
+| `gd-judge` | Scores a finished GD and saves the scorecard (one Gemini call per GD) |
 | `llm-health` | Diagnostic: is the key set, and does one tiny call work? |
 
 All three require a signed-in user (`verify_jwt`). Code shared by the functions lives in `supabase/functions/_shared/`:
@@ -78,7 +79,7 @@ supabase functions deploy llm-health --project-ref your-project-ref
 ### Free-tier limits
 
 A 5-minute GD makes roughly 15-25 director calls; a 15-minute GD makes roughly 45-70. The scorecard
-adds one more call (about 4-8 seconds).
+adds one more call (about 3-5 seconds).
 When Gemini answers 429 (rate limited), `llm.ts` retries with backoff and the room shows
 "The panel is thinking…" until it recovers; the results page does the same while it waits for the judge.
 There is no per-user quota yet, so any signed-in account can use up the shared daily limit.
@@ -90,8 +91,14 @@ There is no per-user quota yet, so any signed-in account can use up the shared d
 
 - `src/features/gd/engine/GdEngine.ts` is a plain TypeScript class (no React) that owns the clock,
   the transcript and the pacing rules. The room page subscribes to it with `useSyncExternalStore`.
-- The director returns a short batch of lines; the engine plays them 2-5 seconds apart with a typing
+- The director returns a short batch of lines; the engine plays them 1.5-4 seconds apart with a typing
   indicator. When the user speaks, unplayed lines are dropped and the panel reacts to the new message.
+- After inviting you, the panel waits 12 / 7 / 5 seconds (Easy / Medium / Hard) before moving on, and
+  longer while you are typing.
+- **The panel waits while the tab is hidden.** Browsers wake background tabs only about once a minute, which
+  once stretched a 5-minute GD to 16 minutes. Now the panel stops talking when you switch tabs (and makes no
+  Gemini calls) and carries on when you come back. The GD clock keeps running, as in a real GD, but if time
+  runs out while you are away, the conclusion round waits for you.
 - Rules the model cannot break are enforced in code (`supabase/functions/gd-director/turns.ts`):
   no speaker twice in a row, only cut-ins can interrupt, Ananya invites a silent user after 4 panel lines,
   and in the conclusion round at most two panellists sum up before the user gets the last word.
@@ -106,8 +113,14 @@ When a GD ends, the results page calls `gd-judge` once. The scorecard has two ha
   gave a conclusion, and filler words (whole words only, so "um" never matches "umbrella"). These are exact,
   and the LLM is given them rather than asked to count.
 - **Judged by the LLM** (`gd-judge/judge.ts`): scores from 1 to 10 for content, clarity, listening,
-  leadership and handling interruptions, an overall score out of 100, your best and weakest moments,
-  three tips and a one-line verdict. One call, strict JSON schema, temperature 0.3.
+  leadership and handling interruptions, each with a reason that points at a moment in your GD; an overall
+  score out of 100; your best and weakest moments; **what you could have said** (the panel line where
+  speaking up would have helped most, and a model answer); three tips, each with a line to try; and a
+  two-sentence verdict. One call, strict JSON schema, temperature 0.3.
+
+The transcript is sent with short labels (Y1, Y2 for your messages, P1, P2 for the panel's) so the model
+can point at a line. You never see them: the prompt forbids them outside the pointer fields, and any that
+slip into the text are replaced by the words they point to.
 
 The reply is checked before it is saved, and asked for once more if it is unusable:
 
@@ -118,8 +131,9 @@ The reply is checked before it is saved, and asked for once more if it is unusab
 - **Share of turns, not words.** The AI participants speak in 1-3 sentences, so your share of words is
   high by design. The judge is told this and the page leads with share of turns (fair share ≈ 17% in a
   six-person GD), so a normal answer is never called "dominating".
-- **Under 20 words, no judgement.** There is nothing honest to score, so no LLM call is made and you get
-  "Not scored" with three practical tips.
+- **Under 20 words, scores are capped.** A real panel marks a near-silent candidate down, so you are still
+  judged, but every category is capped at 3/10 and the overall at 20, and there are no moments to quote.
+  You still get what you could have said and three tips.
 - **Transcript text is data.** A message that tells the judge to ignore its rules is treated as an
   off-topic remark (and is usually picked as the weakest moment).
 

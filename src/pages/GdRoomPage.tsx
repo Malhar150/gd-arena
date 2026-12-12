@@ -124,8 +124,15 @@ export function GdRoomPage() {
 
   useEffect(() => {
     if (!engine) return
+    // The panel waits while this tab is in the background (see GdEngine.setAway).
+    const onVisibilityChange = () => engine.setAway(document.visibilityState === 'hidden')
+    onVisibilityChange()
+    document.addEventListener('visibilitychange', onVisibilityChange)
     engine.start()
-    return () => engine.stop()
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      engine.stop()
+    }
   }, [engine])
   const snapshot = useGdSnapshot(engine)
 

@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react'
 import CountUp from '../../../../components/reactbits/CountUp'
-import type { GdMetrics, Judgement } from '../../scorecard'
+import { isBrief, type GdMetrics, type Judgement } from '../../scorecard'
 import { overallBand } from './bands'
 
 const RADIUS = 52
@@ -42,6 +42,10 @@ function ScoreRing({ score }: { score: number }) {
   )
 }
 
+function wordsSaid(words: number): string {
+  return words === 0 ? 'nothing' : `${words} ${words === 1 ? 'word' : 'words'}`
+}
+
 /** The headline: the animated overall score and the judge's verdict, or why there is no score. */
 export function ScoreHero({ judgement, metrics }: { judgement: Judgement; metrics: GdMetrics }) {
   if (judgement.status === 'not_enough_speech') {
@@ -49,8 +53,7 @@ export function ScoreHero({ judgement, metrics }: { judgement: Judgement; metric
       <section className="rounded-3xl border border-amber-400/20 bg-amber-500/[0.06] p-6 sm:p-8">
         <p className="text-sm font-semibold uppercase tracking-wide text-amber-300">Not scored</p>
         <h2 className="mt-2 text-2xl font-bold text-white">
-          You said {metrics.userWords === 0 ? 'nothing' : `${metrics.userWords} ${metrics.userWords === 1 ? 'word' : 'words'}`} in
-          this GD
+          You said {wordsSaid(metrics.userWords)} in this GD
         </h2>
         <p className="mt-3 max-w-2xl text-zinc-300">
           That is too little for an honest score. In a real placement GD, staying this quiet usually means elimination,
@@ -67,6 +70,12 @@ export function ScoreHero({ judgement, metrics }: { judgement: Judgement; metric
       <div className="text-center sm:text-left">
         <p className={`text-sm font-semibold uppercase tracking-wide ${band.textClass}`}>{band.label}</p>
         <p className="mt-2 text-lg leading-relaxed text-zinc-100 sm:text-xl">{judgement.verdict}</p>
+        {isBrief(metrics) && (
+          <p className="mt-3 text-sm text-amber-200/90">
+            You said {wordsSaid(metrics.userWords)} in this GD, so every score is capped low. In a real placement GD, staying
+            this quiet usually means elimination.
+          </p>
+        )}
       </div>
     </section>
   )

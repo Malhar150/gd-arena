@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildJudgePrompt, excerpt, parseJudgement, verifyQuote } from './judge.ts'
+import { buildJudgePrompt, buildJudgeSystemPrompt, excerpt, judgementSchema, parseJudgement, verifyQuote, withoutLabels } from './judge.ts'
 import { computeMetrics, countFillers, countWords, type TranscriptMessage } from './metrics.ts'
 
 let nextId = 100
@@ -29,7 +29,12 @@ function reply(overrides: Record<string, unknown> = {}) {
     scores: { content: score(7), clarity: score(6), listening: score(7), leadership: score(5), interruptions: score(6) },
     bestMoment: { message: 'Y2', quote: 'Tools like shared documents make collaboration faster, not slower.', why: 'You countered with a concrete example.' },
     weakestMoment: { message: 'Y1', quote: 'Basically I think remote work helps productivity', why: 'You opened with a filler.' },
-    tips: ['Open with a clear stand.', 'Name the person you answer.', 'Summarise both sides before concluding.'],
+    missedChance: { message: 'P2', answer: '"Fair, Vikram, but juniors can shadow seniors on calls too. Hybrid fixes that."' },
+    tips: [
+      { advice: 'Open with a clear stand when Ananya opens the floor.', example: '"I believe hybrid work is the best of both."' },
+      { advice: 'Name the person you answer, as when Vikram cut in on you.', example: 'Fair point, Vikram, but…' },
+      { advice: 'Summarise both sides before concluding.', example: 'To sum up, both sides agree on flexibility.' },
+    ],
     verdict: 'A solid, well-argued performance.',
     overall: 62,
     ...overrides,
@@ -75,10 +80,32 @@ describe('parseJudgement', () => {
   it('accepts a good reply and maps message labels to ids', () => {
     const judgement = parseJudgement(reply(), messages, 'test-model')
     expect(judgement?.status).toBe('scored')
-    expect(judgement?.best.messageId).toBe(messages[3].id)
-    expect(judgement?.weakest.messageId).toBe(messages[1].id)
+    expect(judgement?.best?.messageId).toBe(messages[3].id)
+    expect(judgement?.weakest?.messageId).toBe(messages[1].id)
     expect(judgement?.tips).toHaveLength(3)
+    expect(judgement?.tips[0]).toEqual({
+      advice: 'Open with a clear stand when Ananya opens the floor.',
+      example: 'I believe hybrid work is the best of both.',
+    })
     expect(judgement?.model).toBe('test-model')
+  })
+
+  it('turns the missed chance into the real panel line and a clean model answer', () => {
+    const judgement = parseJudgement(reply(), messages, 'm')
+    expect(judgement?.missedChance).toEqual({
+      messageId: messages[2].id,
+      speaker: 'vikram',
+      line: 'See, that is a very rosy picture. Collaboration suffers badly.',
+      answer: 'Fair, Vikram, but juniors can shadow seniors on calls too. Hybrid fixes that.',
+    })
+  })
+
+  it('leaves out a missed chance that points at the candidate or at nothing, but keeps the judgement', () => {
+    for (const label of ['Y1', 'P99', 'nonsense']) {
+      const judgement = parseJudgement(reply({ missedChance: { message: label, answer: 'Something.' } }), messages, 'm')
+      expect(judgement?.status).toBe('scored')
+      expect(judgement?.missedChance).toBeUndefined()
+    }
   })
 
   it('keeps the overall score within 10 points of the category average', () => {
@@ -121,6 +148,86 @@ describe('parseJudgement', () => {
   })
 })
 
+describe('withoutLabels', () => {
+  const messages = sampleGd()
+  const labels = new Map([
+    ['Y1', messages[1]],
+    ['P2', messages[2]],
+  ])
+
+  it('never shows the internal labels the judge uses', () => {
+    expect(withoutLabels('You opened well (Y1) and stayed calm.', labels)).toBe('You opened well and stayed calm.')
+    expect(withoutLabels('When Vikram pushed back in P2, you went quiet.', labels)).toBe(
+      'When Vikram pushed back in Vikram\'s line “See, that is a very rosy…”, you went quiet.',
+    )
+    expect(withoutLabels('Your point in Y1 lacked an example.', labels)).toBe(
+      'Your point in your message “Basically I think remote work helps…” lacked an example.',
+    )
+    expect(withoutLabels('Nothing to change here, even Y2K or P99.', labels)).toBe('Nothing to change here, even Y2K or P99.')
+  })
+
+  it('cleans every comment in a parsed judgement', () => {
+    const judgement = parseJudgement(reply({ verdict: 'Strong start in Y1 (Y2), weaker later.' }), messages, 'm')
+    expect(judgement?.verdict).toBe('Strong start in your message “Basically I think remote work helps…”, weaker later.')
+  })
+})
+
+describe('a brief GD (under 20 words)', () => {
+  const brief = [
+    line('ananya', 'Good morning everyone. The topic is remote work. The floor is open.', {}, 0),
+    line('user', 'yes go on', {}, 8),
+    line('vikram', 'Office work builds culture. Riya, where do you stand?', { invitesUser: true }),
+  ]
+
+  it('is still scored, with every score capped low and no quoted moments', () => {
+    const generous = reply({ overall: 70, bestMoment: undefined, weakestMoment: undefined })
+    const judgement = parseJudgement(generous, brief, 'm', true)
+    expect(judgement?.status).toBe('scored')
+    expect(Object.values(judgement!.scores).every(s => s.score <= 3)).toBe(true)
+    expect(judgement?.overall).toBeLessThanOrEqual(20)
+    expect(judgement?.best).toBeUndefined()
+    expect(judgement?.missedChance?.speaker).toBe('vikram')
+  })
+
+  it('asks for no moments, and tells the judge why', () => {
+    expect(judgementSchema(true).required).not.toContain('bestMoment')
+    expect(judgementSchema(true).required).toContain('missedChance')
+    expect(judgementSchema(false).required).toEqual(
+      expect.arrayContaining(['scores', 'bestMoment', 'weakestMoment', 'missedChance', 'tips', 'verdict', 'overall']),
+    )
+    const system = buildJudgeSystemPrompt('Riya', computeMetrics(brief))
+    expect(system).toContain('Riya said only 3 words')
+    expect(system).not.toContain('bestMoment and weakestMoment')
+    expect(buildJudgeSystemPrompt('Riya', computeMetrics(sampleGd()))).toContain('bestMoment and weakestMoment')
+  })
+})
+
+describe('tips', () => {
+  it('keeps a tip without an example, and a plain-text tip, instead of throwing the judgement away', () => {
+    const judgement = parseJudgement(
+      reply({ tips: [{ advice: 'Answer Vikram with a reason.' }, 'Open earlier.', { advice: 'Conclude.', example: "'Overall, hybrid wins.'" }] }),
+      sampleGd(),
+      'm',
+    )
+    expect(judgement?.tips).toEqual([
+      { advice: 'Answer Vikram with a reason.' },
+      { advice: 'Open earlier.' },
+      { advice: 'Conclude.', example: 'Overall, hybrid wins.' },
+    ])
+  })
+
+  it('removes labels from the advice and the example line', () => {
+    const judgement = parseJudgement(reply({ tips: [{ advice: 'Reply to P2 directly.', example: 'As I said in Y1, it helps.' }, 'b', 'c'] }), sampleGd(), 'm')
+    const [first] = judgement!.tips
+    expect(JSON.stringify(first)).not.toMatch(/\b[YP]\d\b/)
+  })
+
+  it('asks for every tip as advice plus an example line', () => {
+    const tips = judgementSchema(false).properties.tips as { items: { required: string[] } }
+    expect(tips.items.required).toEqual(['advice', 'example'])
+  })
+})
+
 describe('verifyQuote', () => {
   const content = "I disagree, Vikram. Tools like shared documents make collaboration faster, not slower."
 
@@ -143,7 +250,7 @@ describe('verifyQuote', () => {
 })
 
 describe('buildJudgePrompt', () => {
-  it('labels only the user lines and includes the measured numbers', () => {
+  it('labels every line (Y for the candidate, P for the panel) and includes the measured numbers', () => {
     const messages = sampleGd()
     const prompt = buildJudgePrompt({
       topic: 'Remote work is here to stay',
@@ -156,7 +263,8 @@ describe('buildJudgePrompt', () => {
     })
     expect(prompt).toContain('[Y1] Riya: Basically')
     expect(prompt).toContain('[Y3] Riya (conclusion): To conclude')
-    expect(prompt).toContain('Vikram (cut in on the candidate)')
+    expect(prompt).toContain('[P1] Ananya: Good morning')
+    expect(prompt).toContain('[P3] Vikram (cut in on the candidate): Sorry')
     expect(prompt).not.toContain('[Y4]')
     expect(prompt).toContain('Filler words: 2')
     expect(prompt).toContain('Share of turns: 43% (3 of 7 messages)')

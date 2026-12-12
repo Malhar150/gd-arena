@@ -2,7 +2,7 @@
 // one by one with a typing indicator, and runs the end-of-GD flow.
 //
 // It is plain TypeScript with no React in it. The room page subscribes to snapshots, and the
-// only ways in are sendUserMessage(), setUserTyping() and endNow(). Version 2 (voice) can feed
+// only ways in are sendUserMessage(), setUserTyping(), setAway() and endNow(). Version 2 (voice) can feed
 // recognised speech into sendUserMessage() without touching anything else.
 //
 // A tick runs every 250 ms and moves things forward. Keeping all timing in one place, driven by
@@ -91,6 +91,8 @@ export class GdEngine {
   private conclusionsDone = false
   private conclusionDeadline: number | null = null
   private finishing = false
+  /** When the user switched away from the tab, or null while they are here. */
+  private awaySince: number | null = null
   private saveChain: Promise<void> = Promise.resolve()
 
   constructor(settings: GdSettings, initialMessages: readonly ChatMessage[], deps: GdEngineDeps) {
@@ -195,6 +197,32 @@ export class GdEngine {
   }
 
   /**
+   * Call when the user leaves the tab (true) and comes back (false). The panel waits while nobody is
+   * watching instead of talking to an empty room, and spends no Gemini calls. The GD clock keeps
+   * running, as in a real GD. Browsers slow down timers in background tabs to about once a minute,
+   * so without this a GD left in the background crawls on for many minutes.
+   */
+  setAway(away: boolean): void {
+    const now = this.now()
+    if (away) {
+      this.awaySince ??= now
+      return
+    }
+    if (this.awaySince === null) return
+    // Every wait that was running picks up where it left off, so nothing fires the moment you return.
+    const awayFor = now - this.awaySince
+    this.awaySince = null
+    this.holdUntil += awayFor
+    this.nextCallAt += awayFor
+    this.lastMessageAt += awayFor
+    this.conclusionsStartedAt += awayFor
+    if (this.conclusionDeadline !== null) this.conclusionDeadline += awayFor
+    if (this.typingSince !== null) this.typingSince += awayFor
+    if (this.typing) this.typing = { ...this.typing, showAt: this.typing.showAt + awayFor }
+    this.tick()
+  }
+
+  /**
    * The "End GD" button: close now. Before time is up that ends the GD early; after time is up
    * the GD has run its full course, so skipping the conclusion still counts as finishing on time.
    */
@@ -211,6 +239,8 @@ export class GdEngine {
     if (phase === 'ended') return
     const now = this.now()
     this.updateClock(now)
+    // While the user is away only the clock moves (and a GD that is already closing may finish).
+    const away = this.awaySince !== null
 
     switch (phase) {
       case 'discussion':
@@ -218,12 +248,14 @@ export class GdEngine {
           this.beginConclusions(now)
           return
         }
+        if (away) return
         this.maybeCutIn(now)
         this.advanceLines(now)
         this.maybeCallDirector(now)
         return
 
       case 'conclusions':
+        if (away) return
         this.advanceLines(now)
         if (this.linesPending()) return
         if (!this.conclusionsRequested) {
@@ -235,6 +267,7 @@ export class GdEngine {
         return
 
       case 'user_conclusion': {
+        if (away) return
         this.advanceLines(now)
         const deadline = this.conclusionDeadline
         const stillTyping = this.typingSince !== null && deadline !== null && now < deadline + CONCLUSION_TYPING_GRACE_MS
@@ -445,7 +478,8 @@ export class GdEngine {
   private beginConclusions(now: number): void {
     this.dropPendingLines()
     this.holdUntil = 0
-    this.conclusionsStartedAt = now
+    // If time ran out while the user was away, the panel's conclusions start once they are back.
+    this.conclusionsStartedAt = this.awaySince ?? now
     this.queue.push(this.scripted(SCRIPT.askForConclusions()))
     this.update({ phase: 'conclusions' })
   }

@@ -3,6 +3,8 @@
 //
 // Like gd-contract.ts, both sides import this file, so keep it to plain types and constants.
 
+import type { AiSpeaker } from './gd-contract.ts'
+
 /** The five things the judge scores, in the order the results page shows them. */
 export const SCORE_CATEGORIES = ['content', 'clarity', 'listening', 'leadership', 'interruptions'] as const
 export type ScoreCategory = (typeof SCORE_CATEGORIES)[number]
@@ -15,8 +17,15 @@ export const CATEGORY_LABELS: Record<ScoreCategory, string> = {
   interruptions: 'Handling interruptions',
 }
 
-/** With fewer words than this there is nothing honest to judge, so no LLM call is made. */
-export const MIN_WORDS_TO_JUDGE = 20
+/**
+ * Below this many words you barely took part. You are still scored, as a real panel would, but every
+ * category is capped at BRIEF_MAX_CATEGORY, the overall at BRIEF_MAX_OVERALL, and no moments are quoted.
+ */
+export const BRIEF_WORDS = 20
+export const BRIEF_MAX_CATEGORY = 3
+export const BRIEF_MAX_OVERALL = 20
+
+export const isBrief = (metrics: Pick<GdMetrics, 'userWords'>): boolean => metrics.userWords < BRIEF_WORDS
 
 /** Six people share the floor (five AI participants and you), so a fair share of turns is about one sixth. */
 export const FAIR_SHARE_OF_TURNS = 1 / 6
@@ -54,7 +63,7 @@ export interface GdMetrics {
 export interface CategoryScore {
   /** 1 to 10. */
   score: number
-  /** One sentence of evidence from the discussion. */
+  /** One or two sentences: the evidence from the discussion, and what would have scored higher. */
   reason: string
 }
 
@@ -66,20 +75,41 @@ export interface Moment {
   why: string
 }
 
+/** The panel line where speaking up would have helped you most, and what you could have said. */
+export interface MissedChance {
+  /** gd_messages.id of the panel line. */
+  messageId: number
+  speaker: AiSpeaker
+  /** That line, word for word (shortened at a sentence end if long). */
+  line: string
+  /** A model answer you could have given right then, in your own voice. */
+  answer: string
+}
+
+/** One thing to do differently next time, and a line you could say to do it. */
+export interface Tip {
+  advice: string
+  /** Missing only if the judge left it out. */
+  example?: string
+}
+
 export interface ScoredJudgement {
   status: 'scored'
   /** 0 to 100. */
   overall: number
   verdict: string
   scores: Record<ScoreCategory, CategoryScore>
-  best: Moment
-  weakest: Moment
-  /** Exactly three. */
-  tips: string[]
+  /** Left out when you said fewer than BRIEF_WORDS words: there is nothing to quote. */
+  best?: Moment
+  weakest?: Moment
+  /** Missing in scorecards saved before it existed, or if the judge pointed at a line that doesn't exist. */
+  missedChance?: MissedChance
+  /** Exactly three. Scorecards saved before tips had example lines store plain strings. */
+  tips: (Tip | string)[]
   model: string
 }
 
-/** You said too little to judge: no scores, only advice. */
+/** Saved by the first version of the judge, which did not score GDs under 20 words. Kept so they still open. */
 export interface UnscoredJudgement {
   status: 'not_enough_speech'
   tips: string[]

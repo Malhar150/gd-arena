@@ -4,6 +4,7 @@ import { AppHeader } from '../components/AppHeader'
 import { FullPageLoader } from '../components/FullPageLoader'
 import { buttonClass } from '../components/ui/button'
 import { useAuth } from '../features/auth/AuthContext'
+import { MissedChance } from '../features/gd/components/scorecard/MissedChance'
 import { Moments } from '../features/gd/components/scorecard/Moments'
 import { ScoreBreakdown } from '../features/gd/components/scorecard/ScoreBreakdown'
 import { ScoreHero } from '../features/gd/components/scorecard/ScoreHero'
@@ -127,8 +128,11 @@ function ScorecardBody({ scorecard }: { scorecard: Scorecard }) {
       <ScoreHero judgement={judgement} metrics={metrics} />
       {judgement.status === 'scored' && <ScoreBreakdown scores={judgement.scores} />}
       <YourNumbers metrics={metrics} />
-      {judgement.status === 'scored' && (
+      {judgement.status === 'scored' && judgement.best && judgement.weakest && (
         <Moments best={judgement.best} weakest={judgement.weakest} onShowInTranscript={scrollToMessage} />
+      )}
+      {judgement.status === 'scored' && judgement.missedChance && (
+        <MissedChance chance={judgement.missedChance} onShowInTranscript={scrollToMessage} />
       )}
       <Tips tips={judgement.tips} />
     </div>
@@ -151,8 +155,10 @@ function TranscriptSection({
       const key = String(messageId)
       marks.set(key, [...(marks.get(key) ?? []), highlight])
     }
-    add(scorecard.judgement.best.messageId, 'best')
-    add(scorecard.judgement.weakest.messageId, 'weakest')
+    const { best, weakest, missedChance } = scorecard.judgement
+    if (best) add(best.messageId, 'best')
+    if (weakest) add(weakest.messageId, 'weakest')
+    if (missedChance) add(missedChance.messageId, 'missed')
     return marks
   }, [scorecard])
 

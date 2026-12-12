@@ -17,9 +17,11 @@ export interface Pace {
 }
 
 export const PACE: Record<Difficulty, Pace> = {
-  easy: { openingWaitMs: 12_000, waitAfterInviteMs: 15_000, politeHoldMs: 25_000, cutInChance: 0, staggerScale: 1.1 },
-  medium: { openingWaitMs: 8_000, waitAfterInviteMs: 10_000, politeHoldMs: 0, cutInChance: 0.6, staggerScale: 1 },
-  hard: { openingWaitMs: 5_000, waitAfterInviteMs: 7_000, politeHoldMs: 0, cutInChance: 1, staggerScale: 0.85 },
+  // Once you start typing after an invitation, the wait stretches (see GdEngine.setUserTyping),
+  // so these only decide how soon the panel moves on when you stay silent.
+  easy: { openingWaitMs: 12_000, waitAfterInviteMs: 12_000, politeHoldMs: 25_000, cutInChance: 0, staggerScale: 1.1 },
+  medium: { openingWaitMs: 8_000, waitAfterInviteMs: 7_000, politeHoldMs: 0, cutInChance: 0.6, staggerScale: 1 },
+  hard: { openingWaitMs: 5_000, waitAfterInviteMs: 5_000, politeHoldMs: 0, cutInChance: 1, staggerScale: 0.85 },
 }
 
 /** Never ask the director more often than this, to stay inside the free-tier rate limit. */
@@ -38,11 +40,11 @@ export const WRAP_UP_AT_SECONDS: Record<DurationMinutes, number> = { 5: 60, 10: 
 /** Shortest time a "typing…" indicator is shown before a line appears. */
 export const MIN_TYPING_MS = 1_000
 
-/** Gap between two AI lines: 2 to 5 seconds, longer for longer lines, a little quicker on Hard. */
+/** Gap between two AI lines: 1.5 to 4 seconds, longer for longer lines, a little quicker on Hard. */
 export function staggerMs(message: string, difficulty: Difficulty, random: () => number): number {
   const words = message.trim().split(/\s+/).length
-  const gap = (1_800 + words * 70 + random() * 900) * PACE[difficulty].staggerScale
-  return Math.round(Math.min(5_000, Math.max(2_000, gap)))
+  const gap = (1_500 + words * 60 + random() * 800) * PACE[difficulty].staggerScale
+  return Math.round(Math.min(4_000, Math.max(1_500, gap)))
 }
 
 export const SCRIPT = {

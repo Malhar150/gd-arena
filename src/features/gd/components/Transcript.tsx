@@ -15,17 +15,19 @@ interface TranscriptProps {
   highlights?: ReadonlyMap<string, readonly Highlight[]>
 }
 
-export type Highlight = 'best' | 'weakest'
+export type Highlight = 'best' | 'weakest' | 'missed'
 
-const HIGHLIGHT_STYLE: Record<Highlight, { label: string; ring: string; tone: 'green' | 'red' }> = {
+const HIGHLIGHT_STYLE: Record<Highlight, { label: string; ring: string; tone: 'green' | 'red' | 'amber' }> = {
   best: { label: 'best moment', ring: 'ring-2 ring-emerald-400/70', tone: 'green' },
   weakest: { label: 'weakest moment', ring: 'ring-2 ring-rose-400/70', tone: 'red' },
+  missed: { label: 'your chance to speak', ring: 'ring-2 ring-amber-400/70', tone: 'amber' },
 }
 
-function Badge({ children, tone }: { children: ReactNode; tone: 'red' | 'green' | 'violet' | 'zinc' }) {
+function Badge({ children, tone }: { children: ReactNode; tone: 'red' | 'green' | 'amber' | 'violet' | 'zinc' }) {
   const tones = {
     red: 'bg-rose-500/15 text-rose-300 ring-rose-400/30',
     green: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/30',
+    amber: 'bg-amber-500/15 text-amber-200 ring-amber-400/30',
     violet: 'bg-violet-500/15 text-violet-200 ring-violet-400/30',
     zinc: 'bg-white/5 text-zinc-400 ring-white/10',
   }
