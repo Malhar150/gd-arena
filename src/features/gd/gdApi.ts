@@ -1,0 +1,139 @@
+// Everything the GD screens read from or write to Supabase. Row Level Security makes sure each
+// call only ever touches the signed-in user's own sessions and messages.
+
+import type { Json, Tables } from '../../lib/database.types'
+import { supabase } from '../../lib/supabase'
+import {
+  AI_SPEAKERS,
+  DIFFICULTIES,
+  DURATIONS_MINUTES,
+  type Difficulty,
+  type DirectorRequest,
+  type DirectorResponse,
+  type DurationMinutes,
+  type Speaker,
+} from './contract'
+import type { ChatMessage, EndReason, MessageFlags, MessageSource } from './engine/types'
+
+export interface GdSession {
+  id: string
+  topic: string
+  difficulty: Difficulty
+  durationMinutes: DurationMinutes
+  status: 'live' | 'ended'
+  endReason: EndReason | null
+  startedAt: string
+  endedAt: string | null
+  overallScore: number | null
+}
+
+export interface NewSession {
+  topic: string
+  difficulty: Difficulty
+  durationMinutes: DurationMinutes
+}
+
+const SPEAKERS: readonly string[] = [...AI_SPEAKERS, 'user']
+const SOURCES: readonly string[] = ['user', 'llm', 'fallback', 'script']
+
+function toSession(row: Tables<'gd_sessions'>): GdSession {
+  // The database's check constraints guarantee these values; the casts only tell TypeScript.
+  if (!DIFFICULTIES.includes(row.difficulty as Difficulty)) throw new Error(`Unexpected difficulty ${row.difficulty}`)
+  if (!DURATIONS_MINUTES.includes(row.duration_minutes as DurationMinutes)) throw new Error('Unexpected duration')
+  return {
+    id: row.id,
+    topic: row.topic,
+    difficulty: row.difficulty as Difficulty,
+    durationMinutes: row.duration_minutes as DurationMinutes,
+    status: row.status === 'ended' ? 'ended' : 'live',
+    endReason: row.end_reason === 'time_up' || row.end_reason === 'user_ended' ? row.end_reason : null,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    overallScore: row.overall_score,
+  }
+}
+
+function toFlags(json: Json): MessageFlags {
+  const raw = typeof json === 'object' && json !== null && !Array.isArray(json) ? json : {}
+  const source = typeof raw.source === 'string' && SOURCES.includes(raw.source) ? (raw.source as MessageSource) : 'llm'
+  return {
+    source,
+    ...(raw.interruptsUser === true ? { interruptsUser: true } : {}),
+    ...(raw.invitesUser === true ? { invitesUser: true } : {}),
+    ...(raw.isConclusion === true ? { isConclusion: true } : {}),
+  }
+}
+
+export async function createSession(input: NewSession): Promise<string> {
+  const { data, error } = await supabase
+    .from('gd_sessions')
+    .insert({
+      topic: input.topic.trim(),
+      difficulty: input.difficulty,
+      duration_minutes: input.durationMinutes,
+      // The room's timer runs on this device's clock, so the start time comes from the same clock.
+      // With the server's time instead, a laptop clock a few minutes off would end the GD early or late.
+      started_at: new Date().toISOString(),
+    })
+    .select('id')
+    .single()
+  if (error) throw error
+  return data.id
+}
+
+export async function fetchSession(id: string): Promise<GdSession | null> {
+  const { data, error } = await supabase.from('gd_sessions').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? toSession(data) : null
+}
+
+export async function fetchMessages(sessionId: string): Promise<ChatMessage[]> {
+  const { data, error } = await supabase
+    .from('gd_messages')
+    .select('id, speaker, content, flags, created_at')
+    .eq('session_id', sessionId)
+    .order('id')
+  if (error) throw error
+  return data
+    .filter(row => SPEAKERS.includes(row.speaker))
+    .map(row => ({
+      id: String(row.id),
+      speaker: row.speaker as Speaker,
+      content: row.content,
+      flags: toFlags(row.flags),
+      at: new Date(row.created_at).getTime(),
+    }))
+}
+
+export async function saveMessage(sessionId: string, message: ChatMessage): Promise<void> {
+  const { error } = await supabase.from('gd_messages').insert({
+    session_id: sessionId,
+    speaker: message.speaker,
+    content: message.content,
+    flags: { ...message.flags },
+  })
+  if (error) throw error
+}
+
+export async function endSession(sessionId: string, reason: EndReason): Promise<void> {
+  const { error } = await supabase
+    .from('gd_sessions')
+    .update({ status: 'ended', end_reason: reason, ended_at: new Date().toISOString() })
+    .eq('id', sessionId)
+    .eq('status', 'live')
+  if (error) throw error
+}
+
+export async function callDirector(request: DirectorRequest): Promise<DirectorResponse> {
+  // Local development can use a canned panel (VITE_MOCK_DIRECTOR=true) to save Gemini quota.
+  // import.meta.env.DEV is false in production builds, so this branch is removed from them.
+  if (import.meta.env.DEV && import.meta.env.VITE_MOCK_DIRECTOR === 'true') {
+    const { mockDirector } = await import('./mockDirector')
+    return mockDirector(request)
+  }
+
+  const { data, error } = await supabase.functions.invoke<DirectorResponse>('gd-director', { body: request })
+  if (error) throw error
+  if (!data || (data.status !== 'ok' && data.status !== 'rate_limited')) throw new Error('Unexpected director response')
+  return data
+}

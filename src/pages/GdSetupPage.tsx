@@ -1,0 +1,248 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { AppHeader } from '../components/AppHeader'
+import SpotlightCard from '../components/reactbits/SpotlightCard'
+import { buttonClass } from '../components/ui/button'
+import { inputClass } from '../components/ui/input'
+import { useAuth } from '../features/auth/AuthContext'
+import { PANEL } from '../features/gd/characters'
+import { DURATIONS_MINUTES, LIMITS, type Difficulty, type DurationMinutes } from '../features/gd/contract'
+import { DIFFICULTY_LABELS } from '../features/gd/format'
+import { createSession } from '../features/gd/gdApi'
+import { CATEGORY_LABELS, TOPICS, randomTopic, type TopicCategory } from '../features/gd/topics'
+import { useProfile } from '../features/profile/useProfile'
+
+const DIFFICULTY_HINTS: Record<Difficulty, string> = {
+  easy: 'Polite panel. Nobody interrupts, and they wait while you type.',
+  medium: 'A normal campus GD. Some interruptions and real pushback.',
+  hard: 'Crowded and intense. Frequent cut-ins and strong pushback.',
+}
+
+const MIN_TOPIC_LENGTH = 3
+
+function Segmented<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+  render,
+}: {
+  label: string
+  options: readonly T[]
+  value: T
+  onChange: (value: T) => void
+  render: (option: T) => string
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1">
+      {options.map(option => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={value === option}
+          onClick={() => onChange(option)}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            value === option ? 'bg-violet-500 text-white' : 'text-zinc-300 hover:bg-white/10'
+          }`}
+        >
+          {render(option)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Pick a topic, a duration and a difficulty, then enter the room. */
+export function GdSetupPage() {
+  const { user } = useAuth()
+  const { profile } = useProfile(user?.id)
+  const navigate = useNavigate()
+
+  const [category, setCategory] = useState<TopicCategory>('tech')
+  const [topic, setTopic] = useState(TOPICS[0].title)
+  const [customTopic, setCustomTopic] = useState('')
+  const [duration, setDuration] = useState<DurationMinutes>(5)
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium')
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const chosenTopic = customTopic.trim() || topic
+  const topicTooShort = chosenTopic.length < MIN_TOPIC_LENGTH
+
+  function surpriseMe() {
+    const pick = randomTopic()
+    setCategory(pick.category)
+    setTopic(pick.title)
+    setCustomTopic('')
+  }
+
+  async function start(event: FormEvent) {
+    event.preventDefault()
+    if (topicTooShort) return
+    setStarting(true)
+    setError(null)
+    try {
+      const id = await createSession({ topic: chosenTopic, difficulty, durationMinutes: duration })
+      navigate(`/app/gd/${id}`)
+    } catch {
+      setError('Could not start the GD. Check your connection and try again.')
+      setStarting(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen">
+      <AppHeader displayName={profile?.display_name} />
+
+      <form onSubmit={start} className="mx-auto max-w-6xl px-6 py-10">
+        <Link to="/app" className="text-sm text-zinc-400 hover:text-white">
+          ← Back to dashboard
+        </Link>
+        <h1 className="mt-4 text-3xl font-bold text-white">Set up your GD</h1>
+        <p className="mt-2 text-zinc-400">Choose what to discuss, for how long, and how tough the panel should be.</p>
+
+        {/* Topic */}
+        <section aria-labelledby="topic-heading" className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 id="topic-heading" className="text-lg font-semibold text-white">
+              1. Topic
+            </h2>
+            <button type="button" onClick={surpriseMe} className={buttonClass('secondary')}>
+              🎲 Surprise me
+            </button>
+          </div>
+
+          <div role="tablist" aria-label="Topic categories" className="mt-4 flex flex-wrap gap-2">
+            {(Object.keys(CATEGORY_LABELS) as TopicCategory[]).map(key => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={category === key}
+                onClick={() => setCategory(key)}
+                className={`rounded-full px-4 py-1.5 text-sm transition-colors ${
+                  category === key ? 'bg-white text-zinc-900' : 'bg-white/5 text-zinc-300 hover:bg-white/10'
+                }`}
+              >
+                {CATEGORY_LABELS[key]}
+              </button>
+            ))}
+          </div>
+
+          <div role="radiogroup" aria-label="Topics" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {TOPICS.filter(t => t.category === category).map(t => {
+              const selected = !customTopic.trim() && topic === t.title
+              const choose = () => {
+                setTopic(t.title)
+                setCustomTopic('')
+              }
+              return (
+                <SpotlightCard
+                  key={t.title}
+                  role="radio"
+                  aria-checked={selected}
+                  tabIndex={0}
+                  onClick={choose}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      choose()
+                    }
+                  }}
+                  spotlightColor="rgba(139, 92, 246, 0.22)"
+                  className={`h-full cursor-pointer p-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-violet-400 ${
+                    selected ? 'ring-2 ring-violet-400' : ''
+                  }`}
+                >
+                  <span className="text-sm font-medium leading-snug text-zinc-100">{t.title}</span>
+                </SpotlightCard>
+              )
+            })}
+          </div>
+
+          <label htmlFor="custom-topic" className="mt-6 block text-sm font-medium text-zinc-300">
+            Or write your own topic
+          </label>
+          <input
+            id="custom-topic"
+            className={`${inputClass} mt-2 max-w-2xl`}
+            maxLength={LIMITS.topicLength}
+            placeholder="e.g. Should internships be paid by law?"
+            value={customTopic}
+            onChange={event => setCustomTopic(event.target.value)}
+          />
+        </section>
+
+        {/* Duration and difficulty */}
+        <section className="mt-10 grid gap-8 md:grid-cols-2">
+          <div>
+            <h2 className="text-lg font-semibold text-white">2. Duration</h2>
+            <div className="mt-4">
+              <Segmented
+                label="Duration"
+                options={DURATIONS_MINUTES}
+                value={duration}
+                onChange={setDuration}
+                render={minutes => `${minutes} min`}
+              />
+            </div>
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-white">3. Difficulty</h2>
+            <div className="mt-4">
+              <Segmented
+                label="Difficulty"
+                options={['easy', 'medium', 'hard'] as const}
+                value={difficulty}
+                onChange={setDifficulty}
+                render={level => DIFFICULTY_LABELS[level]}
+              />
+            </div>
+            <p className="mt-3 text-sm text-zinc-400">{DIFFICULTY_HINTS[difficulty]}</p>
+          </div>
+        </section>
+
+        {/* The panel */}
+        <section aria-labelledby="panel-heading" className="mt-12">
+          <h2 id="panel-heading" className="text-lg font-semibold text-white">
+            Meet your panel
+          </h2>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {PANEL.map(character => (
+              <li key={character.id}>
+                <SpotlightCard className="h-full p-4" spotlightColor={character.spotlight}>
+                  <p className={`font-semibold ${character.nameClass}`}>{character.name}</p>
+                  <p className="text-xs uppercase tracking-wide text-zinc-500">{character.role}</p>
+                  <p className="mt-2 text-sm leading-snug text-zinc-300">{character.blurb}</p>
+                </SpotlightCard>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Start */}
+        <div className="sticky bottom-0 mt-12 border-t border-white/10 bg-zinc-950/90 py-4 backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="min-w-0 text-sm text-zinc-400">
+              <span className="text-zinc-500">Topic:</span>{' '}
+              <span className="font-medium text-white">{chosenTopic || '—'}</span>
+              <span className="text-zinc-500">
+                {' '}
+                · {duration} min · {DIFFICULTY_LABELS[difficulty]}
+              </span>
+            </p>
+            <button type="submit" disabled={starting || topicTooShort} className={buttonClass('primary', '', 'lg')}>
+              {starting ? 'Starting…' : 'Enter the GD room →'}
+            </button>
+          </div>
+          {error && (
+            <p role="alert" className="mt-2 text-sm text-red-300">
+              {error}
+            </p>
+          )}
+        </div>
+      </form>
+    </div>
+  )
+}

@@ -63,11 +63,11 @@ export function LandingPage() {
         </p>
 
         <div className="mt-10 flex flex-wrap justify-center gap-3">
-          <Link to={user ? '/app' : '/signup'} className={buttonClass('primary', 'px-7 py-3 text-base')}>
+          <Link to={user ? '/app' : '/signup'} className={buttonClass('primary', '', 'lg')}>
             Start practising
           </Link>
           {!user && (
-            <Link to="/login" className={buttonClass('secondary', 'px-7 py-3 text-base')}>
+            <Link to="/login" className={buttonClass('secondary', '', 'lg')}>
               I have an account
             </Link>
           )}

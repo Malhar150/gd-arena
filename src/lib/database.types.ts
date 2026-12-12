@@ -17,6 +17,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      gd_messages: {
+        Row: {
+          content: string
+          created_at: string
+          flags: NonNullable<Json>
+          id: number
+          session_id: string
+          speaker: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          flags?: NonNullable<Json>
+          id?: never
+          session_id: string
+          speaker: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          flags?: NonNullable<Json>
+          id?: never
+          session_id?: string
+          speaker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gd_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "gd_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gd_sessions: {
+        Row: {
+          difficulty: string
+          duration_minutes: number
+          end_reason: string | null
+          ended_at: string | null
+          id: string
+          overall_score: number | null
+          started_at: string
+          status: string
+          topic: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          difficulty: string
+          duration_minutes: number
+          end_reason?: string | null
+          ended_at?: string | null
+          id?: string
+          overall_score?: number | null
+          started_at?: string
+          status?: string
+          topic: string
+          user_id?: string
+        }
+        Update: {
+          difficulty?: string
+          duration_minutes?: number
+          end_reason?: string | null
+          ended_at?: string | null
+          id?: string
+          overall_score?: number | null
+          started_at?: string
+          status?: string
+          topic?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string

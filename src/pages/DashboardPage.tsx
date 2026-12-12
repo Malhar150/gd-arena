@@ -1,11 +1,13 @@
+import { Link } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import SpotlightCard from '../components/reactbits/SpotlightCard'
+import { buttonClass } from '../components/ui/button'
 import { useAuth } from '../features/auth/AuthContext'
 import { useProfile } from '../features/profile/useProfile'
 
 /**
- * Signed-in home. In phase 1 it only proves auth and the database work:
- * the greeting comes from the `profiles` table through Row Level Security.
+ * Signed-in home: a greeting (from the `profiles` table, through Row Level Security) and the way
+ * into a new GD. The history list and score chart arrive in phase 4.
  */
 export function DashboardPage() {
   const { user } = useAuth()
@@ -32,7 +34,9 @@ export function DashboardPage() {
             <p className="mt-2 text-sm text-zinc-400">
               Pick a topic, a duration and a difficulty, then face the panel.
             </p>
-            <p className="mt-6 inline-block rounded-full bg-white/5 px-3 py-1 text-xs text-zinc-400">Coming soon</p>
+            <Link to="/app/gd/new" className={buttonClass('primary', 'mt-6')}>
+              Start a GD →
+            </Link>
           </SpotlightCard>
 
           <SpotlightCard className="p-8" spotlightColor="rgba(6, 182, 212, 0.25)">

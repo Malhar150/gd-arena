@@ -1,0 +1,74 @@
+// gd-director: the hidden director of a live GD.
+//
+// The browser sends the recent transcript and the situation; one LLM call returns the next
+// 1-3 lines for the AI panel as JSON. The reply is validated and the GD rules are enforced in
+// code. If the model returns something unusable it is asked once more, and after that a neutral
+// moderator line is used so the discussion never stalls.
+
+import type { DirectorResponse } from '../_shared/gd-contract.ts'
+import { handlePreflight, json } from '../_shared/http.ts'
+import { generate } from '../_shared/llm.ts'
+import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
+import { applyDirectorRules, fallbackTurns, parseDirectorRequest, parseDirectorTurns } from './turns.ts'
+
+/** Tells Gemini the exact JSON shape, so it rarely returns anything else. */
+const TURNS_SCHEMA = {
+  type: 'object',
+  properties: {
+    turns: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 3,
+      items: {
+        type: 'object',
+        properties: {
+          speaker: { type: 'string', enum: ['ananya', 'vikram', 'arjun', 'meera', 'kabir'] },
+          message: { type: 'string' },
+          interruptsUser: { type: 'boolean' },
+          invitesUser: { type: 'boolean' },
+        },
+        required: ['speaker', 'message', 'interruptsUser', 'invitesUser'],
+      },
+    },
+  },
+  required: ['turns'],
+}
+
+const ATTEMPTS = 2
+
+Deno.serve(async req => {
+  const preflight = handlePreflight(req)
+  if (preflight) return preflight
+  if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
+
+  const parsed = parseDirectorRequest(await req.json().catch(() => null))
+  if (!parsed.ok) return json({ error: parsed.error }, 400)
+  const request = parsed.value
+
+  const system = buildSystemPrompt(request)
+  const prompt = buildUserPrompt(request)
+
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const result = await generate({ system, prompt, maxOutputTokens: 800, temperature: 0.9, json: true, jsonSchema: TURNS_SCHEMA })
+
+    if (!result.ok && result.kind === 'rate_limited') {
+      return json({ status: 'rate_limited', retryAfterMs: result.retryAfterMs } satisfies DirectorResponse)
+    }
+    if (!result.ok) {
+      console.error(`Director attempt ${attempt} failed: HTTP ${result.status} ${result.message}`)
+      continue
+    }
+
+    const turns = parseDirectorTurns(result.text)
+    if (turns) {
+      const ruled = applyDirectorRules(turns, request)
+      if (ruled.length > 0 || request.reason === 'conclusions') {
+        return json({ status: 'ok', turns: ruled, source: 'llm' } satisfies DirectorResponse)
+      }
+    }
+    console.warn(`Director attempt ${attempt} returned no usable turns: ${result.text.slice(0, 300)}`)
+  }
+
+  const fallback = applyDirectorRules(fallbackTurns(request), request)
+  return json({ status: 'ok', turns: fallback, source: 'fallback' } satisfies DirectorResponse)
+})

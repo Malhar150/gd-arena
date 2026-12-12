@@ -1,4 +1,5 @@
-// Proves Row Level Security on `profiles`: user B must not see or change user A's row.
+// Proves Row Level Security: user B must never see or change user A's profile, GDs or messages,
+// and the browser can only end a GD, never rewrite it, score it or reopen it.
 //
 // Usage (needs two existing, confirmed accounts):
 //   node --env-file=.env.local scripts/check-rls.mjs a@example.com passA b@example.com passB
@@ -55,6 +56,62 @@ check('Direct inserts are blocked', Boolean(insert.error), insert.error?.code)
 // Logged-out visitors see nothing
 const anon = await newClient().from('profiles').select('*')
 check('Logged-out visitors see no profiles', (anon.data?.length ?? 0) === 0, `rows: ${anon.data?.length}`)
+
+// ---- GD sessions and messages ---------------------------------------------------------------
+
+const created = await a.client
+  .from('gd_sessions')
+  .insert({ topic: 'RLS check topic', difficulty: 'easy', duration_minutes: 5 })
+  .select('id, user_id')
+  .single()
+check('User A can create a GD session', !created.error && created.data.user_id === a.userId, created.error?.message)
+const sessionId = created.data?.id
+
+const firstLine = await a.client.from('gd_messages').insert({ session_id: sessionId, speaker: 'user', content: 'Hello panel' })
+check('User A can add a message to their live GD', !firstLine.error, firstLine.error?.message)
+
+const peekSession = await b.client.from('gd_sessions').select('id').eq('id', sessionId)
+check("User B cannot read user A's GD", peekSession.data?.length === 0, `rows: ${peekSession.data?.length}`)
+
+const peekMessages = await b.client.from('gd_messages').select('id').eq('session_id', sessionId)
+check("User B cannot read user A's messages", peekMessages.data?.length === 0, `rows: ${peekMessages.data?.length}`)
+
+const plant = await b.client.from('gd_messages').insert({ session_id: sessionId, speaker: 'vikram', content: 'planted' })
+check("User B cannot add messages to user A's GD", Boolean(plant.error), plant.error?.code)
+
+const endForA = await b.client.from('gd_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', sessionId).select()
+check("User B cannot end user A's GD", (endForA.data?.length ?? 0) === 0, endForA.error?.code ?? 'no rows changed')
+
+const forged = await b.client.from('gd_sessions').insert({ user_id: a.userId, topic: 'forged', difficulty: 'easy', duration_minutes: 5 })
+check('User B cannot create a GD in user A\'s name', Boolean(forged.error), forged.error?.code)
+
+const selfScore = await a.client.from('gd_sessions').update({ overall_score: 100 }).eq('id', sessionId)
+check('The browser cannot set its own score', Boolean(selfScore.error), selfScore.error?.code)
+
+const preScored = await a.client.from('gd_sessions').insert({ topic: 'pre-scored', difficulty: 'easy', duration_minutes: 5, overall_score: 99 })
+check('A GD cannot be created with a score', Boolean(preScored.error), preScored.error?.code)
+
+const retopic = await a.client.from('gd_sessions').update({ topic: 'rewritten' }).eq('id', sessionId)
+check('The browser cannot rewrite the topic', Boolean(retopic.error), retopic.error?.code)
+
+const ended = await a.client
+  .from('gd_sessions')
+  .update({ status: 'ended', end_reason: 'user_ended', ended_at: new Date().toISOString() })
+  .eq('id', sessionId)
+  .select('status')
+check('User A can end their own GD', ended.data?.[0]?.status === 'ended', ended.error?.message)
+
+const late = await a.client.from('gd_messages').insert({ session_id: sessionId, speaker: 'user', content: 'too late' })
+check('No messages can be added after a GD ends', Boolean(late.error), late.error?.code)
+
+const reopen = await a.client.from('gd_sessions').update({ status: 'live', ended_at: null }).eq('id', sessionId).select()
+check('An ended GD cannot be reopened', (reopen.data?.length ?? 0) === 0, reopen.error?.code ?? 'no rows changed')
+
+const editLine = await a.client.from('gd_messages').update({ content: 'edited' }).eq('session_id', sessionId).select()
+check('Messages cannot be edited afterwards', (editLine.data?.length ?? 0) === 0, editLine.error?.code ?? 'no rows changed')
+
+const anonGds = await newClient().from('gd_sessions').select('id')
+check('Logged-out visitors see no GDs', (anonGds.data?.length ?? 0) === 0, `rows: ${anonGds.data?.length}`)
 
 console.log(results.join('\n'))
 process.exit(results.some(r => r.startsWith('FAIL')) ? 1 : 0)

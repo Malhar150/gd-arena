@@ -8,6 +8,9 @@ const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ defaul
 const AuthPage = lazy(() => import('./pages/AuthPage').then(m => ({ default: m.AuthPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
+const GdSetupPage = lazy(() => import('./pages/GdSetupPage').then(m => ({ default: m.GdSetupPage })))
+const GdRoomPage = lazy(() => import('./pages/GdRoomPage').then(m => ({ default: m.GdRoomPage })))
+const GdResultsPage = lazy(() => import('./pages/GdResultsPage').then(m => ({ default: m.GdResultsPage })))
 
 export default function App() {
   return (
@@ -23,6 +26,9 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route path="/app" element={<DashboardPage />} />
           <Route path="/app/profile" element={<ProfilePage />} />
+          <Route path="/app/gd/new" element={<GdSetupPage />} />
+          <Route path="/app/gd/:sessionId" element={<GdRoomPage />} />
+          <Route path="/app/gd/:sessionId/results" element={<GdResultsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
