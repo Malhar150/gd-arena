@@ -18,15 +18,19 @@ export const MIN_PASSWORD_LENGTH = 8
  * Create an account. The display name is stored in the user's metadata, and a
  * database trigger copies it into the `profiles` table.
  *
- * Returns whether the user still has to confirm their email before logging in
- * (only when "Confirm email" is switched on in Supabase Auth settings).
+ * Returns what happened:
+ * - 'signed-in': account created and logged in ("Confirm email" is off)
+ * - 'check-email': account created, a confirmation email was sent
+ * - 'already-registered': this email already has an account, no email was sent
  *
  * The confirmation link sends the user back to the site they signed up on
  * (localhost in development, the Vercel URL in production). Supabase only
  * honours this if the URL is listed under Authentication -> URL Configuration
  * -> Redirect URLs; otherwise it falls back to the project's Site URL.
  */
-export async function signUp({ name, email, password }: SignUpInput) {
+export type SignUpResult = 'signed-in' | 'check-email' | 'already-registered'
+
+export async function signUp({ name, email, password }: SignUpInput): Promise<SignUpResult> {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -36,7 +40,15 @@ export async function signUp({ name, email, password }: SignUpInput) {
     },
   })
   if (error) throw error
-  return { needsEmailConfirmation: data.session === null }
+
+  if (data.session) return 'signed-in'
+
+  // With "Confirm email" on, Supabase hides whether an email is already taken:
+  // a repeat sign-up "succeeds" with a placeholder user that has no identities,
+  // and no email is sent. Detect that so we don't tell people to wait for one.
+  if (data.user?.identities?.length === 0) return 'already-registered'
+
+  return 'check-email'
 }
 
 export async function signIn({ email, password }: SignInInput) {

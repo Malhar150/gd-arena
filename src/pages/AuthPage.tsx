@@ -57,10 +57,13 @@ export function AuthPage({ mode }: { mode: Mode }) {
     setSubmitting(true)
     try {
       if (isSignup) {
-        const { needsEmailConfirmation } = await signUp({ name, email, password })
-        if (needsEmailConfirmation) {
-          setNotice('Account created. Check your inbox for a confirmation link, then log in.')
+        const result = await signUp({ name, email, password })
+        if (result === 'check-email') {
+          setNotice('Account created. Check your inbox (and spam folder) for a confirmation link.')
+        } else if (result === 'already-registered') {
+          setError('An account with this email already exists. Log in instead.')
         }
+        // 'signed-in': <GuestOnly> sees the new session and redirects to /app.
       } else {
         await signIn({ email, password })
       }
