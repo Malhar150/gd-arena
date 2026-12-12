@@ -1,5 +1,6 @@
-// Proves Row Level Security: user B must never see or change user A's profile, GDs or messages,
-// and the browser can only end a GD, never rewrite it, score it or reopen it.
+// Proves Row Level Security: user B must never see or change user A's profile, GDs, messages or
+// scorecards, and the browser can only end a GD, never rewrite it, score it or reopen it.
+// Only the gd-judge Edge Function writes scorecards, and it judges only the caller's own ended GDs.
 //
 // Usage (needs two existing, confirmed accounts):
 //   node --env-file=.env.local scripts/check-rls.mjs a@example.com passA b@example.com passB
@@ -18,6 +19,12 @@ const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
 /** A separate client per user, so their sessions never mix. */
 function newClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+}
+
+/** Calls the gd-judge Edge Function and returns the HTTP status with the parsed reply. */
+async function invokeJudge(client, sessionId) {
+  const { data, error } = await client.functions.invoke('gd-judge', { body: { sessionId } })
+  return { status: error ? (error.context?.status ?? 0) : 200, data }
 }
 
 async function signedInClient(email, password) {
@@ -94,6 +101,9 @@ check('A GD cannot be created with a score', Boolean(preScored.error), preScored
 const retopic = await a.client.from('gd_sessions').update({ topic: 'rewritten' }).eq('id', sessionId)
 check('The browser cannot rewrite the topic', Boolean(retopic.error), retopic.error?.code)
 
+const judgeLive = await invokeJudge(a.client, sessionId)
+check('gd-judge refuses a GD that is still live', judgeLive.status === 409, `HTTP ${judgeLive.status}`)
+
 const ended = await a.client
   .from('gd_sessions')
   .update({ status: 'ended', end_reason: 'user_ended', ended_at: new Date().toISOString() })
@@ -112,6 +122,49 @@ check('Messages cannot be edited afterwards', (editLine.data?.length ?? 0) === 0
 
 const anonGds = await newClient().from('gd_sessions').select('id')
 check('Logged-out visitors see no GDs', (anonGds.data?.length ?? 0) === 0, `rows: ${anonGds.data?.length}`)
+
+// ---- Scorecards ------------------------------------------------------------------------------
+// The GD above has two words from A, so gd-judge saves a "not enough speech" card without an LLM call.
+
+const judgeForB = await invokeJudge(b.client, sessionId)
+check("User B cannot get user A's GD judged", judgeForB.status === 404, `HTTP ${judgeForB.status}`)
+
+const judgeForA = await invokeJudge(a.client, sessionId)
+check(
+  'User A gets a scorecard for their ended GD',
+  judgeForA.status === 200 && judgeForA.data?.scorecard?.judgement?.status === 'not_enough_speech',
+  `HTTP ${judgeForA.status}, ${judgeForA.data?.scorecard?.judgement?.status}`,
+)
+
+const ownCard = await a.client.from('gd_scorecards').select('session_id').eq('session_id', sessionId)
+check('User A can read their own scorecard', ownCard.data?.length === 1, ownCard.error?.message)
+
+const peekCard = await b.client.from('gd_scorecards').select('session_id').eq('session_id', sessionId)
+check("User B cannot read user A's scorecard", peekCard.data?.length === 0, `rows: ${peekCard.data?.length}`)
+
+const allCards = await b.client.from('gd_scorecards').select('session_id, gd_sessions!inner(user_id)')
+check(
+  'User B sees only scorecards of their own GDs',
+  (allCards.data ?? []).every(card => card.gd_sessions.user_id === b.userId),
+  allCards.error?.message ?? `rows: ${allCards.data?.length}`,
+)
+
+const rescore = await a.client.from('gd_scorecards').update({ judgement: { status: 'scored', overall: 100 } }).eq('session_id', sessionId)
+check('The browser cannot edit a scorecard', Boolean(rescore.error), rescore.error?.code)
+
+const unscore = await a.client.from('gd_scorecards').delete().eq('session_id', sessionId)
+check('The browser cannot delete a scorecard', Boolean(unscore.error), unscore.error?.code)
+
+// A fresh GD with no scorecard yet, so an insert can only fail because the browser may not write one.
+const another = await a.client.from('gd_sessions').insert({ topic: 'RLS forged scorecard', difficulty: 'easy', duration_minutes: 5 }).select('id').single()
+const forgedCard = await a.client.from('gd_scorecards').insert({ session_id: another.data?.id, metrics: {}, judgement: { status: 'scored', overall: 100 } })
+check('The browser cannot write its own scorecard', Boolean(forgedCard.error), forgedCard.error?.code)
+
+const anonCards = await newClient().from('gd_scorecards').select('session_id')
+check('Logged-out visitors see no scorecards', (anonCards.data?.length ?? 0) === 0, anonCards.error?.code ?? `rows: ${anonCards.data?.length}`)
+
+const anonJudge = await invokeJudge(newClient(), sessionId)
+check('Logged-out visitors cannot call gd-judge', anonJudge.status === 401 || anonJudge.status === 404, `HTTP ${anonJudge.status}`)
 
 console.log(results.join('\n'))
 process.exit(results.some(r => r.startsWith('FAIL')) ? 1 : 0)

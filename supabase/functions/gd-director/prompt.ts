@@ -1,8 +1,7 @@
 // The director's prompt: who the five panelists are, the house rules, and what to do right now.
 // Personalities live here, on the server, next to the only code that uses them.
 
-import type { AiSpeaker, Difficulty, DirectorRequest, Speaker } from '../_shared/gd-contract.ts'
-import { SPEAKER_NAMES } from './turns.ts'
+import { SPEAKER_NAMES, type AiSpeaker, type Difficulty, type DirectorRequest, type Speaker } from '../_shared/gd-contract.ts'
 
 const PERSONALITIES: Record<AiSpeaker, string> = {
   ananya:

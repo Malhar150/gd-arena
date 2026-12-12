@@ -6,3 +6,6 @@ export function formatClock(totalSeconds: number): string {
 }
 
 export const DIFFICULTY_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const
+
+/** The DOM id of a transcript row, so the scorecard can scroll to a quoted message. */
+export const messageElementId = (messageId: string | number) => `message-${messageId}`

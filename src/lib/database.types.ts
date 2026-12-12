@@ -53,6 +53,36 @@ export type Database = {
           },
         ]
       }
+      gd_scorecards: {
+        Row: {
+          created_at: string
+          judgement: NonNullable<Json>
+          metrics: NonNullable<Json>
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          judgement: NonNullable<Json>
+          metrics: NonNullable<Json>
+          session_id: string
+        }
+        Update: {
+          created_at?: string
+          judgement?: NonNullable<Json>
+          metrics?: NonNullable<Json>
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gd_scorecards_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "gd_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gd_sessions: {
         Row: {
           difficulty: string

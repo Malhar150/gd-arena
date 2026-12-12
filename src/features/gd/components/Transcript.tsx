@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { CHARACTERS, USER_STYLE, speakerName } from '../characters'
 import type { AiSpeaker } from '../contract'
 import type { ChatMessage } from '../engine/types'
+import { messageElementId } from '../format'
 import { Avatar } from './Avatar'
 
 interface TranscriptProps {
@@ -10,24 +11,43 @@ interface TranscriptProps {
   typingSpeaker?: AiSpeaker | null
   /** Keep scrolled to the newest line (live room). Off for reading a finished GD from the top. */
   followLatest?: boolean
+  /** Messages the scorecard quotes, by message id, so they can be marked and scrolled to. */
+  highlights?: ReadonlyMap<string, readonly Highlight[]>
 }
 
-function Badge({ children, tone }: { children: ReactNode; tone: 'red' | 'violet' | 'zinc' }) {
+export type Highlight = 'best' | 'weakest'
+
+const HIGHLIGHT_STYLE: Record<Highlight, { label: string; ring: string; tone: 'green' | 'red' }> = {
+  best: { label: 'best moment', ring: 'ring-2 ring-emerald-400/70', tone: 'green' },
+  weakest: { label: 'weakest moment', ring: 'ring-2 ring-rose-400/70', tone: 'red' },
+}
+
+function Badge({ children, tone }: { children: ReactNode; tone: 'red' | 'green' | 'violet' | 'zinc' }) {
   const tones = {
     red: 'bg-rose-500/15 text-rose-300 ring-rose-400/30',
+    green: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/30',
     violet: 'bg-violet-500/15 text-violet-200 ring-violet-400/30',
     zinc: 'bg-white/5 text-zinc-400 ring-white/10',
   }
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${tones[tone]}`}>{children}</span>
 }
 
-function MessageRow({ message, userName }: { message: ChatMessage; userName: string }) {
+function MessageRow({
+  message,
+  userName,
+  highlights = [],
+}: {
+  message: ChatMessage
+  userName: string
+  highlights?: readonly Highlight[]
+}) {
   const isUser = message.speaker === 'user'
   const name = speakerName(message.speaker, userName)
   const nameClass = isUser ? USER_STYLE.nameClass : CHARACTERS[message.speaker as AiSpeaker].nameClass
+  const ring = highlights.length > 0 ? HIGHLIGHT_STYLE[highlights[0]].ring : ''
 
   return (
-    <li className={`flex gap-3 ${isUser ? 'flex-row-reverse text-right' : ''}`}>
+    <li id={messageElementId(message.id)} className={`flex scroll-mt-24 gap-3 ${isUser ? 'flex-row-reverse text-right' : ''}`}>
       <Avatar speaker={message.speaker} userName={userName} size="sm" />
       <div className={`max-w-[85%] sm:max-w-[75%] ${isUser ? 'items-end' : ''} flex flex-col`}>
         <div className={`flex flex-wrap items-center gap-2 ${isUser ? 'justify-end' : ''}`}>
@@ -35,11 +55,16 @@ function MessageRow({ message, userName }: { message: ChatMessage; userName: str
           {message.flags.interruptsUser && <Badge tone="red">{name} cut in</Badge>}
           {message.flags.invitesUser && <Badge tone="violet">asked you</Badge>}
           {message.flags.isConclusion && <Badge tone="zinc">your conclusion</Badge>}
+          {highlights.map(highlight => (
+            <Badge key={highlight} tone={HIGHLIGHT_STYLE[highlight].tone}>
+              {HIGHLIGHT_STYLE[highlight].label}
+            </Badge>
+          ))}
         </div>
         <p
           className={`mt-1 whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-left text-[15px] leading-relaxed ${
             isUser ? 'rounded-tr-sm bg-violet-500/90 text-white' : 'rounded-tl-sm bg-white/[0.06] text-zinc-100'
-          }`}
+          } ${ring}`}
         >
           {message.content}
         </p>
@@ -69,7 +94,7 @@ function TypingIndicator({ speaker, userName }: { speaker: AiSpeaker; userName: 
 }
 
 /** The chat log. Keeps itself scrolled to the newest line unless the user has scrolled up to read. */
-export function Transcript({ messages, userName, typingSpeaker = null, followLatest = true }: TranscriptProps) {
+export function Transcript({ messages, userName, typingSpeaker = null, followLatest = true, highlights }: TranscriptProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(followLatest)
 
@@ -90,7 +115,7 @@ export function Transcript({ messages, userName, typingSpeaker = null, followLat
     >
       <ol aria-label="Discussion transcript" aria-live="polite" className="mx-auto flex max-w-3xl flex-col gap-5">
         {messages.map(message => (
-          <MessageRow key={message.id} message={message} userName={userName} />
+          <MessageRow key={message.id} message={message} userName={userName} highlights={highlights?.get(message.id)} />
         ))}
         {typingSpeaker && <TypingIndicator speaker={typingSpeaker} userName={userName} />}
       </ol>

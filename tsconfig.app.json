@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "supabase/functions/_shared/gd-contract.ts"]
+  "include": ["src", "supabase/functions/_shared/gd-contract.ts", "supabase/functions/_shared/scorecard.ts"]
 }

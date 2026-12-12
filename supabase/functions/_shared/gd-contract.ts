@@ -8,6 +8,14 @@ export const AI_SPEAKERS = ['ananya', 'vikram', 'arjun', 'meera', 'kabir'] as co
 export type AiSpeaker = (typeof AI_SPEAKERS)[number]
 export type Speaker = AiSpeaker | 'user'
 
+export const SPEAKER_NAMES: Record<AiSpeaker, string> = {
+  ananya: 'Ananya',
+  vikram: 'Vikram',
+  arjun: 'Arjun',
+  meera: 'Meera',
+  kabir: 'Kabir',
+}
+
 export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const
 export type Difficulty = (typeof DIFFICULTIES)[number]
 

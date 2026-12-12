@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { FullPageLoader } from '../components/FullPageLoader'
 import { buttonClass } from '../components/ui/button'
 import { useAuth } from '../features/auth/AuthContext'
-import { Transcript } from '../features/gd/components/Transcript'
+import { Moments } from '../features/gd/components/scorecard/Moments'
+import { ScoreBreakdown } from '../features/gd/components/scorecard/ScoreBreakdown'
+import { ScoreHero } from '../features/gd/components/scorecard/ScoreHero'
+import { ScoringStatus } from '../features/gd/components/scorecard/ScoringStatus'
+import { Tips } from '../features/gd/components/scorecard/Tips'
+import { YourNumbers } from '../features/gd/components/scorecard/YourNumbers'
+import { Transcript, type Highlight } from '../features/gd/components/Transcript'
 import type { ChatMessage } from '../features/gd/engine/types'
-import { DIFFICULTY_LABELS } from '../features/gd/format'
+import { DIFFICULTY_LABELS, messageElementId } from '../features/gd/format'
 import { fetchMessages, fetchSession, type GdSession } from '../features/gd/gdApi'
+import type { Scorecard } from '../features/gd/scorecard'
+import { useScorecard } from '../features/gd/useScorecard'
 import { useProfile } from '../features/profile/useProfile'
 
 type LoadState =
@@ -16,10 +24,7 @@ type LoadState =
   | { status: 'error' }
   | { status: 'ready'; session: GdSession; messages: ChatMessage[] }
 
-/**
- * After a GD: what happened, with the full transcript.
- * The scored feedback (phase 3) will be added at the top of this page.
- */
+/** After a GD: the scorecard (judged on first visit), then the full transcript. */
 export function GdResultsPage() {
   const { sessionId = '' } = useParams()
   const { user } = useAuth()
@@ -40,13 +45,16 @@ export function GdResultsPage() {
     }
   }, [sessionId])
 
+  const ended = load.status === 'ready' && load.session.status === 'ended'
+  const scorecard = useScorecard(sessionId, ended)
+
   if (load.status === 'loading') return <FullPageLoader />
   const userName = profile?.display_name ?? 'You'
 
   return (
     <div className="min-h-screen">
       <AppHeader displayName={profile?.display_name} />
-      <main className="mx-auto max-w-4xl px-6 py-10">
+      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
         <Link to="/app" className="text-sm text-zinc-400 hover:text-white">
           ← Back to dashboard
         </Link>
@@ -55,68 +63,107 @@ export function GdResultsPage() {
           <p role="alert" className="mt-6 text-zinc-300">
             {load.status === 'missing' ? 'This GD could not be found.' : 'Could not load this GD. Check your connection and refresh.'}
           </p>
+        ) : load.session.status === 'live' ? (
+          <div className="mt-6">
+            <h1 className="text-2xl font-bold text-white">This GD is still in progress</h1>
+            <Link to={`/app/gd/${load.session.id}`} className={buttonClass('primary', 'mt-4')}>
+              Return to the GD room
+            </Link>
+          </div>
         ) : (
-          <ResultsBody session={load.session} messages={load.messages} userName={userName} />
+          <>
+            <ResultsHeader session={load.session} />
+            <div className="mt-8">
+              {scorecard.state.status === 'ready' ? (
+                <ScorecardBody scorecard={scorecard.state.scorecard} />
+              ) : (
+                <ScoringStatus state={scorecard.state} onRetry={scorecard.retry} />
+              )}
+            </div>
+
+            <div className="mt-10 flex flex-wrap gap-3">
+              <Link to="/app/gd/new" className={buttonClass('primary')}>
+                Start another GD
+              </Link>
+              <Link to="/app" className={buttonClass('secondary')}>
+                Back to dashboard
+              </Link>
+            </div>
+
+            <TranscriptSection
+              messages={load.messages}
+              userName={userName}
+              scorecard={scorecard.state.status === 'ready' ? scorecard.state.scorecard : null}
+            />
+          </>
         )}
       </main>
     </div>
   )
 }
 
-function ResultsBody({ session, messages, userName }: { session: GdSession; messages: ChatMessage[]; userName: string }) {
-  const yours = messages.filter(m => m.speaker === 'user')
-  const concluded = yours.some(m => m.flags.isConclusion)
+function ResultsHeader({ session }: { session: GdSession }) {
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.startedAt))
-
-  if (session.status === 'live') {
-    return (
-      <div className="mt-6">
-        <h1 className="text-2xl font-bold text-white">This GD is still in progress</h1>
-        <Link to={`/app/gd/${session.id}`} className={buttonClass('primary', 'mt-4')}>
-          Return to the GD room
-        </Link>
-      </div>
-    )
-  }
-
   return (
-    <>
-      <h1 className="mt-4 text-3xl font-bold text-white">GD complete</h1>
-      <p className="mt-2 text-lg text-zinc-200">{session.topic}</p>
-      <p className="mt-1 text-sm text-zinc-500">
-        {date} · {DIFFICULTY_LABELS[session.difficulty]} · {session.durationMinutes} min ·{' '}
+    <header className="mt-4">
+      <p className="text-sm font-medium text-violet-300">GD scorecard · {date}</p>
+      <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">{session.topic}</h1>
+      <p className="mt-2 text-sm text-zinc-400">
+        {DIFFICULTY_LABELS[session.difficulty]} · {session.durationMinutes} min ·{' '}
         {session.endReason === 'user_ended' ? 'ended early' : 'ran the full time'}
       </p>
+    </header>
+  )
+}
 
-      <dl className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">Your messages</dt>
-          <dd className="mt-1 text-2xl font-semibold text-white">{yours.length}</dd>
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">Total lines</dt>
-          <dd className="mt-1 text-2xl font-semibold text-white">{messages.length}</dd>
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">You concluded</dt>
-          <dd className="mt-1 text-2xl font-semibold text-white">{concluded ? 'Yes' : 'No'}</dd>
-        </div>
-      </dl>
+function scrollToMessage(messageId: number) {
+  document.getElementById(messageElementId(messageId))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
-      <p className="mt-6 rounded-xl bg-violet-500/10 px-4 py-3 text-sm text-violet-100 ring-1 ring-violet-400/20">
-        Your detailed scorecard (scores, best and weakest moments, and tips) is the next feature being built.
-      </p>
+function ScorecardBody({ scorecard }: { scorecard: Scorecard }) {
+  const { judgement, metrics } = scorecard
+  return (
+    <div className="space-y-10">
+      <ScoreHero judgement={judgement} metrics={metrics} />
+      {judgement.status === 'scored' && <ScoreBreakdown scores={judgement.scores} />}
+      <YourNumbers metrics={metrics} />
+      {judgement.status === 'scored' && (
+        <Moments best={judgement.best} weakest={judgement.weakest} onShowInTranscript={scrollToMessage} />
+      )}
+      <Tips tips={judgement.tips} />
+    </div>
+  )
+}
 
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link to="/app/gd/new" className={buttonClass('primary')}>
-          Start another GD
-        </Link>
-      </div>
+function TranscriptSection({
+  messages,
+  userName,
+  scorecard,
+}: {
+  messages: ChatMessage[]
+  userName: string
+  scorecard: Scorecard | null
+}) {
+  const highlights = useMemo(() => {
+    const marks = new Map<string, Highlight[]>()
+    if (scorecard?.judgement.status !== 'scored') return marks
+    const add = (messageId: number, highlight: Highlight) => {
+      const key = String(messageId)
+      marks.set(key, [...(marks.get(key) ?? []), highlight])
+    }
+    add(scorecard.judgement.best.messageId, 'best')
+    add(scorecard.judgement.weakest.messageId, 'weakest')
+    return marks
+  }, [scorecard])
 
-      <h2 className="mt-12 text-lg font-semibold text-white">Full transcript</h2>
+  return (
+    <section aria-labelledby="transcript-heading" className="mt-12">
+      <h2 id="transcript-heading" className="text-lg font-semibold text-white">
+        Full transcript
+      </h2>
       <div className="mt-4 flex max-h-[70vh] flex-col rounded-2xl border border-white/10 bg-white/[0.02]">
-        <Transcript messages={messages} userName={userName} followLatest={false} />
+        <Transcript messages={messages} userName={userName} followLatest={false} highlights={highlights} />
       </div>
-    </>
+    </section>
   )
 }

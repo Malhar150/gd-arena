@@ -2,12 +2,16 @@
 
 Practise placement-style group discussions (GDs) against 5 AI participants, then get an honest scorecard.
 
-**Status:** phase 2 of 5 complete.
+Live at **https://trygdarena.vercel.app**
+
+**Status:** phase 3 of 5 complete.
 
 - Phase 1: scaffold, styling, React Bits components, email + password auth, profile page.
 - Phase 2: the live GD. Setup screen, a text discussion with 5 AI characters run by a hidden
   "director", timer, cut-ins, invitations to speak, conclusions, and a saved transcript.
-- Next: phase 3 (scorecard), phase 4 (dashboard history and landing hero), phase 5 (full deployment guide).
+- Phase 3: the scorecard. Numbers measured in code, one LLM judgement with scores, your best and
+  weakest moments quoted word for word, three tips, and a results page with the full transcript.
+- Next: phase 4 (dashboard history and landing hero), phase 5 (full deployment guide).
 
 ## Stack
 
@@ -35,12 +39,16 @@ the panel then speaks canned lines. This flag only works in `npm run dev` and is
 | Function | What it does |
 | --- | --- |
 | `gd-director` | Picks who speaks next and writes their lines (one Gemini call per batch of 1-3 lines) |
+| `gd-judge` | Scores a finished GD and saves the scorecard (one Gemini call per GD, none if you said under 20 words) |
 | `llm-health` | Diagnostic: is the key set, and does one tiny call work? |
 
-Both require a signed-in user (`verify_jwt`). Code shared by the functions lives in `supabase/functions/_shared/`:
+All three require a signed-in user (`verify_jwt`). Code shared by the functions lives in `supabase/functions/_shared/`:
 
 - `llm.ts` is the **only** file that talks to the LLM provider. Switching providers means rewriting this file.
-- `gd-contract.ts` holds the request and response types; the React app imports the same file, so both sides stay in sync.
+- `gd-contract.ts` and `scorecard.ts` hold the request, response and scorecard types; the React app imports
+  the same files, so both sides stay in sync.
+- `supabase.ts` creates the database clients. Supabase injects `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`
+  and `SUPABASE_SECRET_KEYS` into every function, so there is nothing to set for them.
 
 Set the secrets once, in the Supabase dashboard (Edge Functions → Secrets) or with the CLI:
 
@@ -50,6 +58,8 @@ supabase secrets set GEMINI_API_KEY=your-key-from-google-ai-studio
 
 Optional: `GEMINI_MODEL` overrides the model without a code change. Flash-Lite is the default because the
 larger Flash models took 13-85 seconds per reply on the free tier, which is far too slow for a live discussion.
+`GEMINI_JUDGE_MODEL` overrides the model for the scorecard only (it runs once per GD, so a slower,
+stronger model is an option there); it falls back to `GEMINI_MODEL`.
 
 Deploy the functions with the [Supabase CLI](https://supabase.com/docs/guides/cli):
 
@@ -58,15 +68,23 @@ supabase functions deploy gd-director --project-ref your-project-ref
 ```
 
 ```bash
+supabase functions deploy gd-judge --project-ref your-project-ref
+```
+
+```bash
 supabase functions deploy llm-health --project-ref your-project-ref
 ```
 
 ### Free-tier limits
 
-A 5-minute GD makes roughly 15-25 director calls; a 15-minute GD makes roughly 45-70.
+A 5-minute GD makes roughly 15-25 director calls; a 15-minute GD makes roughly 45-70. The scorecard
+adds one more call (about 4-8 seconds).
 When Gemini answers 429 (rate limited), `llm.ts` retries with backoff and the room shows
-"The panel is thinking…" until it recovers. There is no per-user quota yet, so any signed-in
-account can use up the shared daily limit.
+"The panel is thinking…" until it recovers; the results page does the same while it waits for the judge.
+There is no per-user quota yet, so any signed-in account can use up the shared daily limit.
+
+**Privacy:** on the Gemini API free tier, Google may use prompts and responses to improve its products
+(see the Gemini API terms). Every GD transcript is sent to Google, so don't type anything private in a GD.
 
 ## How the GD engine works
 
@@ -79,17 +97,47 @@ account can use up the shared daily limit.
   and in the conclusion round at most two panellists sum up before the user gets the last word.
 - Every line is saved to `gd_messages` as it appears, so a reload resumes the same GD.
 
+## How the scorecard works
+
+When a GD ends, the results page calls `gd-judge` once. The scorecard has two halves:
+
+- **Measured in code** (`supabase/functions/gd-judge/metrics.ts`): your share of turns and words, number of
+  messages, words per message, how soon you first spoke, times you were cut in on or invited, whether you
+  gave a conclusion, and filler words (whole words only, so "um" never matches "umbrella"). These are exact,
+  and the LLM is given them rather than asked to count.
+- **Judged by the LLM** (`gd-judge/judge.ts`): scores from 1 to 10 for content, clarity, listening,
+  leadership and handling interruptions, an overall score out of 100, your best and weakest moments,
+  three tips and a one-line verdict. One call, strict JSON schema, temperature 0.3.
+
+The reply is checked before it is saved, and asked for once more if it is unusable:
+
+- **Quotes are verified.** Each quote must appear word for word in the message it points to (ignoring
+  curly quotes and spacing). If the model changed a word, the page shows a real excerpt of your message instead.
+- **The overall score can't contradict the breakdown.** It is kept within 10 points of ten times the
+  category average.
+- **Share of turns, not words.** The AI participants speak in 1-3 sentences, so your share of words is
+  high by design. The judge is told this and the page leads with share of turns (fair share ≈ 17% in a
+  six-person GD), so a normal answer is never called "dominating".
+- **Under 20 words, no judgement.** There is nothing honest to score, so no LLM call is made and you get
+  "Not scored" with three practical tips.
+- **Transcript text is data.** A message that tells the judge to ignore its rules is treated as an
+  off-topic remark (and is usually picked as the weakest moment).
+
+The function reads your GD with your own login, so Row Level Security proves it is yours, then saves the
+scorecard with the secret key: the browser can read its scorecards but never write one. Judging the same
+GD again returns the saved scorecard without another LLM call.
+
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the dev server |
 | `npm run lint` | Lint with oxlint |
-| `npm test` | Unit tests (director rules and GD engine) |
+| `npm test` | Unit tests (director rules, GD engine, scorecard metrics and judge checks) |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
-| `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs or messages |
+| `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs, messages or scorecards |
 
 ## Project layout
 
@@ -100,7 +148,7 @@ src/
   features/
     auth/              session context, sign-in/sign-up calls, route guards
     profile/           loading the signed-in user's profile
-    gd/                characters, topics, API calls, the GD engine and room components
+    gd/                characters, topics, API calls, the GD engine, room and scorecard components
   lib/                 Supabase client and generated database types
   pages/               one file per route
 supabase/
@@ -116,3 +164,4 @@ scripts/               build and security checks
 - Every table has Row Level Security; users can only read and write their own rows.
 - A GD can only receive new messages while it is live, and users can only change a session's
   status and end time (column-level grants), never its score.
+- Scorecards are read-only for users. Only `gd-judge` writes them, and only for the caller's own ended GD.

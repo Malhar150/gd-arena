@@ -14,6 +14,7 @@ import {
   type Speaker,
 } from './contract'
 import type { ChatMessage, EndReason, MessageFlags, MessageSource } from './engine/types'
+import type { JudgeResponse, Scorecard } from './scorecard'
 
 export interface GdSession {
   id: string
@@ -136,4 +137,52 @@ export async function callDirector(request: DirectorRequest): Promise<DirectorRe
   if (error) throw error
   if (!data || (data.status !== 'ok' && data.status !== 'rate_limited')) throw new Error('Unexpected director response')
   return data
+}
+
+// ---- Scorecards -------------------------------------------------------------------------------
+
+function toScorecard(row: Tables<'gd_scorecards'>): Scorecard {
+  // Only the gd-judge Edge Function writes this table; a quick shape check guards against old rows.
+  const judgement = row.judgement as unknown as Scorecard['judgement']
+  const metrics = row.metrics as unknown as Scorecard['metrics']
+  if (metrics?.version !== 1 || (judgement?.status !== 'scored' && judgement?.status !== 'not_enough_speech')) {
+    throw new Error('This scorecard was saved in a format this version of the app cannot read')
+  }
+  return { sessionId: row.session_id, metrics, judgement, createdAt: row.created_at }
+}
+
+/** The saved scorecard, or null if this GD has not been judged yet. */
+export async function fetchScorecard(sessionId: string): Promise<Scorecard | null> {
+  const { data, error } = await supabase.from('gd_scorecards').select('*').eq('session_id', sessionId).maybeSingle()
+  if (error) throw error
+  return data ? toScorecard(data) : null
+}
+
+/** Judge calls already in flight, so a double render (React StrictMode) never pays for two LLM calls. */
+const judging = new Map<string, Promise<JudgeResponse>>()
+
+/** Asks the gd-judge Edge Function to score a finished GD. Safe to call again: it returns the saved one. */
+export function requestScorecard(sessionId: string): Promise<JudgeResponse> {
+  const inFlight = judging.get(sessionId)
+  if (inFlight) return inFlight
+
+  const call = (async () => {
+    const { data, error } = await supabase.functions.invoke<JudgeResponse>('gd-judge', { body: { sessionId } })
+    if (error) throw new Error(await functionErrorMessage(error))
+    if (!data || (data.status !== 'ok' && data.status !== 'rate_limited')) throw new Error('Unexpected judge response')
+    return data
+  })().finally(() => judging.delete(sessionId))
+
+  judging.set(sessionId, call)
+  return call
+}
+
+/** Edge Functions answer errors with {"error": "..."}; show that message rather than "non-2xx status". */
+async function functionErrorMessage(error: unknown): Promise<string> {
+  const context = (error as { context?: unknown }).context
+  if (context instanceof Response) {
+    const body = await context.json().catch(() => null)
+    if (typeof body?.error === 'string') return body.error
+  }
+  return error instanceof Error ? error.message : 'Something went wrong'
 }

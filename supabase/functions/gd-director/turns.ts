@@ -7,7 +7,6 @@ import {
   DIFFICULTIES,
   DURATIONS_MINUTES,
   LIMITS,
-  type AiSpeaker,
   type DirectorReason,
   type DirectorRequest,
   type DirectorTurn,
@@ -218,12 +217,4 @@ export function fallbackTurns(request: DirectorRequest, random: () => number = M
     ],
   }
   return [{ speaker: 'ananya', message: pick(lines[request.reason], random), interruptsUser: false, invitesUser: false }]
-}
-
-export const SPEAKER_NAMES: Record<AiSpeaker, string> = {
-  ananya: 'Ananya',
-  vikram: 'Vikram',
-  arjun: 'Arjun',
-  meera: 'Meera',
-  kabir: 'Kabir',
 }
