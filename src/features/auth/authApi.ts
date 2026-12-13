@@ -1,4 +1,3 @@
-import { AuthError } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
 
 export interface SignUpInput {
@@ -12,21 +11,14 @@ export interface SignInInput {
   password: string
 }
 
-export const MIN_PASSWORD_LENGTH = 8
-
 /**
  * Create an account. The display name is stored in the user's metadata, and a
  * database trigger copies it into the `profiles` table.
  *
  * Returns what happened:
  * - 'signed-in': account created and logged in ("Confirm email" is off)
- * - 'check-email': account created, a confirmation email was sent
+ * - 'check-email': account created, an email with a confirmation code was sent
  * - 'already-registered': this email already has an account, no email was sent
- *
- * The confirmation link sends the user back to the site they signed up on
- * (localhost in development, the Vercel URL in production). Supabase only
- * honours this if the URL is listed under Authentication -> URL Configuration
- * -> Redirect URLs; otherwise it falls back to the project's Site URL.
  */
 export type SignUpResult = 'signed-in' | 'check-email' | 'already-registered'
 
@@ -36,6 +28,7 @@ export async function signUp({ name, email, password }: SignUpInput): Promise<Si
     password,
     options: {
       data: { display_name: name.trim() },
+      // Only used if the email template still has Supabase's default link instead of the code.
       emailRedirectTo: `${window.location.origin}/app`,
     },
   })
@@ -56,25 +49,41 @@ export async function signIn({ email, password }: SignInInput) {
   if (error) throw error
 }
 
-/** Turn Supabase auth errors into short messages a user can act on. */
-export function friendlyAuthError(error: unknown): string {
-  if (!(error instanceof AuthError)) {
-    return 'Something went wrong. Please check your connection and try again.'
-  }
-  switch (error.code) {
-    case 'invalid_credentials':
-      return 'Wrong email or password.'
-    case 'user_already_exists':
-    case 'email_exists':
-      return 'An account with this email already exists. Try logging in instead.'
-    case 'email_not_confirmed':
-      return 'Please confirm your email first. Check your inbox for the link.'
-    case 'weak_password':
-      return `Please choose a stronger password (at least ${MIN_PASSWORD_LENGTH} characters).`
-    case 'over_email_send_rate_limit':
-    case 'over_request_rate_limit':
-      return 'Too many attempts. Please wait a minute and try again.'
-    default:
-      return error.message
-  }
+/** Check the code from the sign-up email. On success the user is confirmed and logged in. */
+export async function verifySignupCode(email: string, code: string) {
+  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
+  if (error) throw error
+}
+
+/** Email a fresh sign-up code. Codes from earlier emails stop working. */
+export async function resendSignupCode(email: string) {
+  const { error } = await supabase.auth.resend({ type: 'signup', email })
+  if (error) throw error
+}
+
+/**
+ * Email a password reset code. Supabase answers the same way whether or not the
+ * address has an account, so this can't be used to find out who has signed up.
+ */
+export async function sendPasswordResetCode(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email)
+  if (error) throw error
+}
+
+/** Check the reset code. On success the user is logged in and can choose a new password. */
+export async function verifyPasswordResetCode(email: string, code: string) {
+  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' })
+  if (error) throw error
+}
+
+/**
+ * Change the logged-in user's password, then log out every other session, so
+ * anyone who knew the old password loses access too. Supabase emails a
+ * "password changed" notice if that notification is turned on.
+ */
+export async function setNewPassword(password: string) {
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+  // The password is already changed; failing to end other sessions shouldn't undo that.
+  await supabase.auth.signOut({ scope: 'others' })
 }

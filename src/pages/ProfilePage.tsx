@@ -4,13 +4,14 @@ import { AppHeader } from '../components/AppHeader'
 import { buttonClass } from '../components/ui/button'
 import { inputClass } from '../components/ui/input'
 import { useAuth } from '../features/auth/AuthContext'
+import { NewPasswordForm } from '../features/auth/components/NewPasswordForm'
 import { MAX_NAME_LENGTH, useProfile } from '../features/profile/useProfile'
 
 type Status = { kind: 'success' | 'error'; text: string }
 
 const memberSinceFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
 
-/** Lets a signed-in user see their account details and change their display name. */
+/** Lets a signed-in user see their account details, change their display name and change their password. */
 export function ProfilePage() {
   const { user } = useAuth()
   const { profile, loading, error, updateDisplayName } = useProfile(user?.id)
@@ -20,6 +21,7 @@ export function ProfilePage() {
   const [draftName, setDraftName] = useState<string | null>(null)
   const [status, setStatus] = useState<Status | null>(null)
   const [saving, setSaving] = useState(false)
+  const [passwordChanged, setPasswordChanged] = useState(false)
 
   const savedName = profile?.display_name ?? ''
   const nameValue = draftName ?? savedName
@@ -110,6 +112,19 @@ export function ProfilePage() {
             {saving ? 'Saving…' : 'Save changes'}
           </button>
         </form>
+
+        <section aria-labelledby="password-heading" className="mt-8 rounded-2xl border border-white/10 bg-zinc-900/60 p-8">
+          <h2 id="password-heading" className="text-lg font-semibold text-white">
+            Change password
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">You'll stay logged in here and be logged out on your other devices.</p>
+          {passwordChanged && (
+            <p role="status" className="mt-4 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+              Password changed.
+            </p>
+          )}
+          <NewPasswordForm submitLabel="Change password" onSaved={() => setPasswordChanged(true)} />
+        </section>
       </main>
     </div>
   )

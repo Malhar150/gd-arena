@@ -14,6 +14,7 @@ Live at **https://trygdarena.vercel.app**
   three tips with a line to try, and a results page with the full transcript.
 - Phase 4: the dashboard (stats, a score trend chart, your focus area and every GD you have played)
   and the public landing page.
+- Accounts: sign-up confirmed with an emailed code, forgot password with a code, change password on the profile page.
 - Next: phase 5 (full deployment guide).
 
 ## Stack
@@ -36,6 +37,57 @@ You need Node.js 22 or newer.
 The GD room calls the `gd-director` Edge Function, which needs the Gemini key (next section).
 To work on the UI without using any Gemini quota, add `VITE_MOCK_DIRECTOR=true` to `.env.local`:
 the panel then speaks canned lines. This flag only works in `npm run dev` and is stripped from production builds.
+
+## Accounts and email codes
+
+Supabase Auth handles accounts. Every email carries a **6-digit code** instead of a link. Links break in
+two common ways: some mail scanners open them before you do, which uses up the one-time link, and a link
+opened on your phone doesn't log you in on your laptop. A code works wherever you type it.
+
+| Flow | What happens | Supabase call |
+| --- | --- | --- |
+| Sign up | The account is created, then you enter the code from the "Confirm your email" email | `signUp`, then `verifyOtp({ type: 'email' })` |
+| Log in before confirming | The login page asks for the code instead, and can send a new one | `resend({ type: 'signup' })` |
+| Forgot password | Email address, then the code, then a new password. Other devices are logged out | `resetPasswordForEmail`, `verifyOtp({ type: 'recovery' })`, `updateUser` |
+| Change password | On the profile page, while logged in. Other devices are logged out | `updateUser`, `signOut({ scope: 'others' })` |
+
+- "Send a new code" waits 60 seconds between emails, which is Supabase's own limit per address.
+- The reset page says "if this address has an account" whether or not it does, so nobody can use it to
+  find out who has signed up.
+- The emails contain no user-supplied text (not even your name), so nobody can sign up with a
+  stranger's address and slip a link into the email Supabase sends them.
+
+### Setting up email (once per Supabase project)
+
+**Supabase's built-in email only delivers to members of your Supabase organisation**, a few emails an
+hour. Everyone else gets nothing. For real users you need your own SMTP server. Without a domain of your
+own, a Gmail account with an app password is the free option that lands in inboxes rather than spam
+(about 500 emails a day).
+
+1. **Make a Gmail account for the app** (for example `gdarena.app@gmail.com`) so your personal address
+   isn't the sender. Turn on 2-Step Verification, then create an app password at
+   https://myaccount.google.com/apppasswords. Keep the 16 characters; never commit them or paste them in chat.
+2. **Supabase → Authentication → Emails → SMTP Settings**: enable custom SMTP.
+   - Sender email: the Gmail address
+   - Sender name: `GD Arena`
+   - Host: `smtp.gmail.com`
+   - Port: `465`
+   - Username: the Gmail address
+   - Password: the app password
+3. **Supabase → Authentication → Emails → Templates**: paste in the templates from `supabase/templates/`.
+
+   | Template | Subject | Body |
+   | --- | --- | --- |
+   | Confirm sign up | `{{ .Token }} is your GD Arena confirmation code` | `confirm-signup.html` |
+   | Reset password | `{{ .Token }} is your GD Arena password reset code` | `reset-password.html` |
+   | Password changed (under security notifications; turn it on) | `Your GD Arena password was changed` | `password-changed.html` |
+
+4. **Supabase → Authentication → Sign In / Providers → Email**:
+   - **Confirm email** must be on.
+   - **Email OTP Length** must be `6`.
+   - **Email OTP Expiration** must be `3600`. The emails say codes last 1 hour.
+5. **Supabase → Authentication → Rate Limits**: custom SMTP starts at 30 emails an hour for the whole
+   project. Raise it if you expect more sign-ups than that.
 
 ## Edge Functions and the Gemini key
 
@@ -177,7 +229,7 @@ every animation is skipped if your device asks for reduced motion.
 | --- | --- |
 | `npm run dev` | Start the dev server |
 | `npm run lint` | Lint with oxlint |
-| `npm test` | Unit tests (director rules, GD engine, scorecard metrics and judge checks, dashboard stats) |
+| `npm test` | Unit tests (director rules, GD engine, scorecard metrics and judge checks, dashboard stats, auth codes and errors) |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
@@ -190,7 +242,7 @@ src/
   components/          shared UI (header, logo, loader, button styles)
     reactbits/         React Bits components, copied unchanged
   features/
-    auth/              session context, sign-in/sign-up calls, route guards
+    auth/              session context, auth calls, email codes, password forms, route guards
     profile/           loading the signed-in user's profile
     gd/                characters, topics, API calls, the GD engine, room and scorecard components
     dashboard/         history loading, stats and the score chart
@@ -199,6 +251,7 @@ src/
   pages/               one file per route
 supabase/
   functions/           Edge Functions (Deno); _shared/ is used by all of them
+  templates/           auth email templates to paste into the dashboard
   migrations/          SQL migrations, applied in order
 scripts/               build and security checks
 ```
@@ -211,3 +264,4 @@ scripts/               build and security checks
 - A GD can only receive new messages while it is live, and users can only change a session's
   status and end time (column-level grants), never its score.
 - Scorecards are read-only for users. Only `gd-judge` writes them, and only for the caller's own ended GD.
+- The SMTP app password lives only in Supabase's SMTP settings, never in this repository or the browser.
