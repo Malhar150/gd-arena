@@ -11,6 +11,7 @@
 // Database reads happen in one parallel round trip, because each sequential query costs a few
 // hundred milliseconds between the function and the database.
 
+import { signedInUserId } from '../_shared/auth.ts'
 import { handlePreflight, json } from '../_shared/http.ts'
 import { generate, MODEL } from '../_shared/llm.ts'
 import { isBrief, type Judgement, type JudgeResponse, type Scorecard } from '../_shared/scorecard.ts'
@@ -60,6 +61,7 @@ Deno.serve(async req => {
   const preflight = handlePreflight(req)
   if (preflight) return preflight
   if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
+  if (!(await signedInUserId(req))) return json({ error: 'Log in to use the GD panel' }, 401)
 
   const body = await req.json().catch(() => null)
   const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : ''

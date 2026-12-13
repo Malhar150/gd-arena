@@ -4,7 +4,7 @@ Practise placement-style group discussions (GDs) against 5 AI participants, then
 
 Live at **https://trygdarena.vercel.app**
 
-**Status:** phase 4 of 5 complete.
+**Status:** all 5 phases complete. To run your own copy, follow [Deploy your own copy](#deploy-your-own-copy).
 
 - Phase 1: scaffold, styling, React Bits components, email + password auth, profile page.
 - Phase 2: the live GD. Setup screen, a text discussion with 5 AI characters run by a hidden
@@ -15,7 +15,8 @@ Live at **https://trygdarena.vercel.app**
 - Phase 4: the dashboard (stats, a score trend chart, your focus area and every GD you have played)
   and the public landing page.
 - Accounts: sign-up confirmed with an emailed code, forgot password with a code, change password on the profile page.
-- Next: phase 5 (full deployment guide).
+- Phase 5: a step-by-step deployment guide, a script that checks a deployed copy from the outside, and
+  an auth check inside every Edge Function (that script found logged-out callers getting through).
 
 ## Stack
 
@@ -37,6 +38,174 @@ You need Node.js 22 or newer.
 The GD room calls the `gd-director` Edge Function, which needs the Gemini key (next section).
 To work on the UI without using any Gemini quota, add `VITE_MOCK_DIRECTOR=true` to `.env.local`:
 the panel then speaks canned lines. This flag only works in `npm run dev` and is stripped from production builds.
+
+## Deploy your own copy
+
+Everything runs on free tiers: Supabase (database, accounts, Edge Functions), Google AI Studio (the Gemini
+key) and Vercel (the website). Set aside about 45 minutes the first time.
+
+You need Node.js 22 or newer, Git, and free accounts on GitHub, Supabase, Google AI Studio and Vercel. You
+don't need Docker. Run the commands from the project folder. `npx supabase` downloads the Supabase CLI the
+first time, so there is nothing to install.
+
+Where each key goes:
+
+| Value | Where it lives | Public? |
+| --- | --- | --- |
+| Supabase URL and publishable key (`sb_publishable_…`) | `.env.local` and Vercel environment variables | Yes. It ships in every visitor's browser; Row Level Security protects the data |
+| Gemini API key | Supabase → Edge Functions → Secrets, nowhere else | **No** |
+| Supabase secret key (`sb_secret_…`) | Nowhere. Supabase gives it to the Edge Functions itself | **No** |
+| Gmail app password | Supabase → Authentication → Emails → SMTP Settings, nowhere else | **No** |
+
+### 1. Create the Supabase project
+
+1. https://supabase.com/dashboard → **New project**. Pick the region closest to your users (Mumbai for
+   India). Save the database password in a password manager: step 2 asks for it.
+2. Note the **project ref**: the 20 lowercase letters in the dashboard address,
+   `supabase.com/dashboard/project/<project-ref>`.
+3. **Project Settings → API Keys**: copy the project URL and the **publishable** key into `.env.local`
+   (start from `.env.example`).
+
+### 2. Create the database tables
+
+```bash
+npx supabase login
+```
+
+```bash
+npx supabase link <project-ref>
+```
+
+```bash
+npx supabase db push --remote
+```
+
+`db push` asks for the database password, then applies the three files in `supabase/migrations/` in
+order. Together they create the tables, the Row Level Security policies, the column grants and the
+trigger that creates a profile at sign-up. Don't leave out `--remote`: without it the CLI targets a local
+database in Docker.
+
+No CLI? Paste each migration file into the dashboard's **SQL Editor** in filename order and run it. Use
+one method for the life of the project: the CLI records what it has applied, and it doesn't know about
+SQL you ran by hand.
+
+### 3. Add the Gemini key
+
+1. https://aistudio.google.com/apikey → **Create API key**. The free tier needs no card.
+2. **Supabase → Edge Functions → Secrets**: add `GEMINI_API_KEY` with that key. Nothing else needs it: not
+   `.env.local`, not Vercel, not Git.
+
+Two secrets are optional: `GEMINI_MODEL` and `GEMINI_JUDGE_MODEL` (see
+[Edge Functions and the Gemini key](#edge-functions-and-the-gemini-key)). Functions pick up secrets
+without being redeployed.
+
+### 4. Deploy the Edge Functions
+
+```bash
+npx supabase functions deploy --use-api
+```
+
+This deploys `gd-director`, `gd-judge` and `llm-health` to the linked project, with `_shared/` bundled into
+each one. Answer yes when it asks. `--use-api` bundles on Supabase's servers, so Docker isn't needed.
+Never add `--no-verify-jwt`. Each function also checks the caller itself, but there's no reason to remove
+a layer.
+
+### 5. Set up accounts and email
+
+1. **Authentication → URL Configuration**:
+   - Site URL: your Vercel address from step 6, for example `https://gd-arena.vercel.app`.
+   - Redirect URLs: `https://<your-app>.vercel.app/**` and `http://localhost:5173/**`.
+
+   The app's own emails use codes, not links. Supabase's default email templates use links, and those
+   links point at the Site URL. A Site URL still set to `localhost` is why a confirmation link opens
+   localhost.
+2. Follow [Setting up email](#setting-up-email-once-per-supabase-project): Gmail SMTP, the three
+   templates, and the code settings. Skip it and only members of your Supabase organisation get any email.
+
+### 6. Put the website on Vercel
+
+1. Push the repository to GitHub (private is fine).
+2. https://vercel.com/new → import the repository. Vercel detects **Vite**. Leave the build command
+   (`npm run build`) and output folder (`dist`) as they are.
+3. **Environment Variables**: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` with the same
+   values as `.env.local`. Add nothing else: no secret belongs in Vercel for this app.
+4. **Deploy**. Vite copies `VITE_` values into the JavaScript when it builds, so if you change one later,
+   redeploy (Deployments → ⋯ → Redeploy). Saving the variable is not enough.
+5. Optional: **Settings → Domains** → add a free `<name>.vercel.app` address, if the name is free. Then
+   update the Site URL and Redirect URLs from step 5.
+6. Open the site in a **private window**. Vercel's default protection asks for a Vercel login on preview
+   and per-deployment links; your production address should open straight away.
+
+`vercel.json` sends every path to `index.html`, so refreshing a page such as `/app/profile` loads the app
+instead of a 404.
+
+### 7. Check it works
+
+Sign up on the site first (the script needs one confirmed account), then run:
+
+```bash
+node --env-file=.env.local scripts/check-deploy.mjs you@example.com 'your-password' https://<your-app>.vercel.app
+```
+
+It takes about 10 seconds, changes nothing and makes one Gemini call. It checks that:
+- Supabase answers and **Confirm email** is on.
+- The tables exist and you can only see your own profile.
+- Each Edge Function refuses logged-out callers and checks its input.
+- The Gemini key works.
+- The website loads and inner pages survive a refresh.
+
+Every line is PASS, WARN or FAIL, with the fix next to it. The script exits with code 1 if anything fails.
+
+Then try the parts a script can't, about 10 minutes:
+
+- Sign up with a second email address: the code arrives, and entering it logs you in.
+- **Forgot password?**: the code arrives, you set a new password, and the old one no longer works.
+- Play a 5-minute GD on Easy: the scorecard appears, and the dashboard lists the GD.
+
+To prove the two accounts can't see each other's data, run `scripts/check-rls.mjs` (see [Scripts](#scripts)).
+
+### Updating a deployed copy
+
+| You changed | Do this |
+| --- | --- |
+| `src/`, `public/`, `index.html` | Push to `main`. Vercel rebuilds in about a minute |
+| `supabase/functions/` | `npx supabase functions deploy --use-api`. Vercel never deploys these |
+| `_shared/gd-contract.ts` or `_shared/scorecard.ts` | Both: the app and the functions import them |
+| A new file in `supabase/migrations/` | `npx supabase db push --remote`. Never edit a migration that has already run; add a new one |
+| `supabase/templates/` | Paste it again in Authentication → Emails → Templates |
+| A `VITE_` variable | Change it in Vercel, then redeploy |
+
+### What the free tiers mean for you
+
+- **Supabase pauses quiet projects.** A free project with little activity for 7 days is paused, after a
+  warning email. While it is paused nobody can log in. Restore it from the dashboard (possible for 90 days).
+  Playing one GD a week keeps it awake.
+- **Everyone shares one Gemini quota.** All users of your copy draw on the free daily requests of one key,
+  and a 5-minute GD uses about 15-25. When the quota runs out, the room shows "The panel is thinking…"
+  until it resets (midnight Pacific time, which is 1:30 pm in India).
+- **Email limits.** Gmail sends about 500 emails a day. Supabase allows 30 an hour through custom SMTP
+  until you raise it (Authentication → Rate Limits).
+- **Vercel Hobby is for non-commercial use.** A portfolio project or a free practice tool is fine; charging
+  money needs a paid plan.
+
+### Troubleshooting
+
+| What you see | Cause and fix |
+| --- | --- |
+| A blank page; the browser console says "Missing VITE_SUPABASE_URL…" | The Vercel build ran without the two variables. Add them (step 6), then redeploy |
+| A Vercel login page instead of the site | That is a protected preview link. Use the production address, or turn off Vercel Authentication in Settings → Deployment Protection |
+| Refreshing an inner page gives a 404 | `vercel.json` is missing from the repository root, or the project's Root Directory setting points elsewhere |
+| "Check your email", but nothing arrives | Custom SMTP isn't set up, so Supabase only emails members of your organisation (step 5). Also check spam, and Authentication → Logs for the error |
+| "We can't send emails to this address right now" | Same cause: the built-in email service refuses outside addresses. Set up SMTP |
+| The confirmation email has a link that opens localhost | The code templates aren't pasted in, and the Site URL is still localhost (step 5) |
+| "That code is wrong or has expired" for a code you just got | An older email's code. Each new code replaces the last, so use the newest email |
+| "The panel is thinking…" never stops | Gemini is rate limited or out of daily quota. Run `check-deploy`: "Gemini key works" says which |
+| `check-deploy`: a function "is deployed — not found" | Step 4 |
+| `check-deploy`: "Gemini key is set" fails | Step 3. The secret's name must be exactly `GEMINI_API_KEY` |
+| `check-deploy`: "turns away logged-out callers" fails | An old version of the functions is deployed. Step 4 again |
+| Every request fails with "Failed to fetch" | The Supabase project is paused. Restore it from the dashboard |
+| `functions deploy` asks for Docker | Add `--use-api` |
+| `db push` tries to reach a local database | Add `--remote` |
 
 ## Accounts and email codes
 
@@ -97,38 +266,33 @@ own, a Gmail account with an app password is the free option that lands in inbox
 | `gd-judge` | Scores a finished GD and saves the scorecard (one Gemini call per GD) |
 | `llm-health` | Diagnostic: is the key set, and does one tiny call work? |
 
-All three require a signed-in user (`verify_jwt`). Code shared by the functions lives in `supabase/functions/_shared/`:
+All three only work for a signed-in user, and they check it themselves (`_shared/auth.ts`).
+
+**Why `verify_jwt` is not enough.** It is on for every function, but the Supabase gateway also accepts the
+project's publishable key, which ships in every visitor's browser, and passes the call through as the
+logged-out "anon" role. So without the check inside the function, any stranger could use the key from the
+site's JavaScript to call `gd-director` and use up the Gemini quota. `scripts/check-deploy.mjs` caught this.
+`signedInUserId()` now verifies the token's signature and expiry, and requires the `authenticated` role, a
+user id and a non-anonymous account. Anything else gets a 401 before any work is done.
+
+Code shared by the functions lives in `supabase/functions/_shared/`:
 
 - `llm.ts` is the **only** file that talks to the LLM provider. Switching providers means rewriting this file.
+- `auth.ts` answers "who is calling?" for every function.
 - `gd-contract.ts` and `scorecard.ts` hold the request, response and scorecard types; the React app imports
   the same files, so both sides stay in sync.
 - `supabase.ts` creates the database clients. Supabase injects `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`
   and `SUPABASE_SECRET_KEYS` into every function, so there is nothing to set for them.
 
-Set the secrets once, in the Supabase dashboard (Edge Functions → Secrets) or with the CLI:
-
-```bash
-supabase secrets set GEMINI_API_KEY=your-key-from-google-ai-studio
-```
+Set `GEMINI_API_KEY` once, in the Supabase dashboard (Edge Functions → Secrets). Use the dashboard rather than
+`supabase secrets set NAME=value` on the command line, which leaves the key in your shell history.
 
 Optional: `GEMINI_MODEL` overrides the model without a code change. Flash-Lite is the default because the
 larger Flash models took 13-85 seconds per reply on the free tier, which is far too slow for a live discussion.
 `GEMINI_JUDGE_MODEL` overrides the model for the scorecard only (it runs once per GD, so a slower,
 stronger model is an option there); it falls back to `GEMINI_MODEL`.
 
-Deploy the functions with the [Supabase CLI](https://supabase.com/docs/guides/cli):
-
-```bash
-supabase functions deploy gd-director --project-ref your-project-ref
-```
-
-```bash
-supabase functions deploy gd-judge --project-ref your-project-ref
-```
-
-```bash
-supabase functions deploy llm-health --project-ref your-project-ref
-```
+To deploy the functions, see [step 4](#4-deploy-the-edge-functions).
 
 ### Free-tier limits
 
@@ -233,7 +397,8 @@ every animation is skipped if your device asks for reduced motion.
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
-| `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs, messages or scorecards |
+| `node --env-file=.env.local scripts/check-deploy.mjs you@x.com pass [site URL]` | Check a deployed copy from the outside: auth settings, tables, the three functions, the Gemini key and the website ([step 7](#7-check-it-works)) |
+| `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs, messages or scorecards (makes one Gemini call) |
 
 ## Project layout
 
@@ -264,4 +429,6 @@ scripts/               build and security checks
 - A GD can only receive new messages while it is live, and users can only change a session's
   status and end time (column-level grants), never its score.
 - Scorecards are read-only for users. Only `gd-judge` writes them, and only for the caller's own ended GD.
+- Every Edge Function checks for a signed-in user itself (`_shared/auth.ts`), because the gateway's
+  `verify_jwt` also lets through logged-out calls that carry the public key.
 - The SMTP app password lives only in Supabase's SMTP settings, never in this repository or the browser.

@@ -5,6 +5,7 @@
 // code. If the model returns something unusable it is asked once more, and after that a neutral
 // moderator line is used so the discussion never stalls.
 
+import { signedInUserId } from '../_shared/auth.ts'
 import type { DirectorResponse } from '../_shared/gd-contract.ts'
 import { handlePreflight, json } from '../_shared/http.ts'
 import { generate } from '../_shared/llm.ts'
@@ -40,6 +41,7 @@ Deno.serve(async req => {
   const preflight = handlePreflight(req)
   if (preflight) return preflight
   if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
+  if (!(await signedInUserId(req))) return json({ error: 'Log in to use the GD panel' }, 401)
 
   const parsed = parseDirectorRequest(await req.json().catch(() => null))
   if (!parsed.ok) return json({ error: parsed.error }, 400)
