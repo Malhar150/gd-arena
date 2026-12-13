@@ -182,7 +182,7 @@ To prove the two accounts can't see each other's data, run `scripts/check-rls.mj
   Playing one GD a week keeps it awake.
 - **Everyone shares one Gemini quota.** All users of your copy draw on the free daily requests of one key,
   and a 5-minute GD uses about 15-25. When the quota runs out, the room shows "The panel is thinking…"
-  until it resets (midnight Pacific time, which is 1:30 pm in India).
+  until it resets at midnight Pacific time (12:30 pm in India during US daylight saving, mid-March to early November; 1:30 pm the rest of the year).
 - **Email limits.** Gmail sends about 500 emails a day. Supabase allows 30 an hour through custom SMTP
   until you raise it (Authentication → Rate Limits).
 - **Vercel Hobby is for non-commercial use.** A portfolio project or a free practice tool is fine; charging
