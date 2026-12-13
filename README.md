@@ -4,7 +4,7 @@ Practise placement-style group discussions (GDs) against 5 AI participants, then
 
 Live at **https://trygdarena.vercel.app**
 
-**Status:** phase 3 of 5 complete.
+**Status:** phase 4 of 5 complete.
 
 - Phase 1: scaffold, styling, React Bits components, email + password auth, profile page.
 - Phase 2: the live GD. Setup screen, a text discussion with 5 AI characters run by a hidden
@@ -12,7 +12,9 @@ Live at **https://trygdarena.vercel.app**
 - Phase 3: the scorecard. Numbers measured in code, one LLM judgement with scores, your best and
   weakest moments quoted word for word, the moment you should have spoken up (with a model answer),
   three tips with a line to try, and a results page with the full transcript.
-- Next: phase 4 (dashboard history and landing hero), phase 5 (full deployment guide).
+- Phase 4: the dashboard (stats, a score trend chart, your focus area and every GD you have played)
+  and the public landing page.
+- Next: phase 5 (full deployment guide).
 
 ## Stack
 
@@ -141,13 +143,41 @@ The function reads your GD with your own login, so Row Level Security proves it 
 scorecard with the secret key: the browser can read its scorecards but never write one. Judging the same
 GD again returns the saved scorecard without another LLM call.
 
+## The dashboard
+
+Everything on `/app` comes from **one query** (`fetchHistory` in `src/features/gd/gdApi.ts`): your GDs, newest
+first, with each scorecard's five category scores pulled out of the JSON by PostgREST
+(`gd_scorecards(content:judgement->scores->content->score, …)`). The full scorecards stay in the database until
+you open one.
+
+The numbers are worked out in `src/features/dashboard/stats.ts`, which has its own unit tests:
+
+- **GDs completed** counts every GD that ended, scored or not.
+- **Average** is over your last 5 scored GDs. Once you have 10, it also shows the change against the 5 before.
+- **Best score** links to that GD's scorecard.
+- **Focus area** is the category with the lowest average over your last 5 GDs: the one thing to work on next.
+
+The **score chart** plots the overall score of your last 20 scored GDs, oldest to newest, with a dashed line for
+the average. It is plain SVG (no chart library): hover for a tooltip, click a point to open that scorecard,
+or focus it and use the arrow keys and Enter. The **history list** under it is the same data as a table, so
+nothing on the chart is only available by pointing. Finished GDs open their scorecard and transcript;
+unfinished ones go back to the room.
+
+A new account sees a short "Start your first GD" panel instead of empty charts.
+
+## The landing page
+
+`/` shows what a GD looks like before you sign up: an animated preview of the panel talking (Vikram cutting
+in included), the five characters, three steps, and a sample scorecard. The sample is labelled as one, and
+every animation is skipped if your device asks for reduced motion.
+
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the dev server |
 | `npm run lint` | Lint with oxlint |
-| `npm test` | Unit tests (director rules, GD engine, scorecard metrics and judge checks) |
+| `npm test` | Unit tests (director rules, GD engine, scorecard metrics and judge checks, dashboard stats) |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
@@ -163,6 +193,8 @@ src/
     auth/              session context, sign-in/sign-up calls, route guards
     profile/           loading the signed-in user's profile
     gd/                characters, topics, API calls, the GD engine, room and scorecard components
+    dashboard/         history loading, stats and the score chart
+    landing/           the landing page's GD preview and sample scorecard
   lib/                 Supabase client and generated database types
   pages/               one file per route
 supabase/

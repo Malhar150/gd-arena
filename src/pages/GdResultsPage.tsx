@@ -13,7 +13,7 @@ import { Tips } from '../features/gd/components/scorecard/Tips'
 import { YourNumbers } from '../features/gd/components/scorecard/YourNumbers'
 import { Transcript, type Highlight } from '../features/gd/components/Transcript'
 import type { ChatMessage } from '../features/gd/engine/types'
-import { DIFFICULTY_LABELS, messageElementId } from '../features/gd/format'
+import { DIFFICULTY_LABELS, formatDateTime, messageElementId } from '../features/gd/format'
 import { fetchMessages, fetchSession, type GdSession } from '../features/gd/gdApi'
 import type { Scorecard } from '../features/gd/scorecard'
 import { useScorecard } from '../features/gd/useScorecard'
@@ -104,7 +104,7 @@ export function GdResultsPage() {
 }
 
 function ResultsHeader({ session }: { session: GdSession }) {
-  const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.startedAt))
+  const date = formatDateTime(session.startedAt)
   return (
     <header className="mt-4">
       <p className="text-sm font-medium text-violet-300">GD scorecard · {date}</p>

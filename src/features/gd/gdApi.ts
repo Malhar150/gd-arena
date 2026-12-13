@@ -14,7 +14,7 @@ import {
   type Speaker,
 } from './contract'
 import type { ChatMessage, EndReason, MessageFlags, MessageSource } from './engine/types'
-import type { JudgeResponse, Scorecard } from './scorecard'
+import { SCORE_CATEGORIES, type JudgeResponse, type ScoreCategory, type Scorecard } from './scorecard'
 
 export interface GdSession {
   id: string
@@ -86,6 +86,39 @@ export async function fetchSession(id: string): Promise<GdSession | null> {
   const { data, error } = await supabase.from('gd_sessions').select('*').eq('id', id).maybeSingle()
   if (error) throw error
   return data ? toSession(data) : null
+}
+
+/** A GD in the dashboard history, with its five category scores once it has been scored. */
+export interface GdHistoryItem extends GdSession {
+  categoryScores: Record<ScoreCategory, number> | null
+}
+
+// One request for the whole history: each GD with just the five numbers from its scorecard
+// (the reasons, quotes and tips stay in the database until a scorecard is opened).
+const HISTORY_SELECT =
+  '*, gd_scorecards(content:judgement->scores->content->score, clarity:judgement->scores->clarity->score, ' +
+  'listening:judgement->scores->listening->score, leadership:judgement->scores->leadership->score, ' +
+  'interruptions:judgement->scores->interruptions->score)'
+
+function toCategoryScores(raw: unknown): Record<ScoreCategory, number> | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const scores = raw as Record<string, unknown>
+  // Scorecards saved as "not scored" have no category scores.
+  if (!SCORE_CATEGORIES.every(c => typeof scores[c] === 'number')) return null
+  return Object.fromEntries(SCORE_CATEGORIES.map(c => [c, scores[c]])) as Record<ScoreCategory, number>
+}
+
+/** The signed-in user's GDs, newest first. */
+export async function fetchHistory(limit = 100): Promise<GdHistoryItem[]> {
+  const { data, error } = await supabase
+    .from('gd_sessions')
+    .select(HISTORY_SELECT)
+    .order('started_at', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  // HISTORY_SELECT is built from several strings, so supabase-js cannot infer the row type from it.
+  const rows = data as unknown as (Tables<'gd_sessions'> & { gd_scorecards: unknown })[]
+  return rows.map(row => ({ ...toSession(row), categoryScores: toCategoryScores(row.gd_scorecards) }))
 }
 
 export async function fetchMessages(sessionId: string): Promise<ChatMessage[]> {
