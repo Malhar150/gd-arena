@@ -42,8 +42,9 @@ export function GdAllowanceNote({
 
   const text = describeAllowance(state.allowance, now, timeOfDay)
   return (
-    <div role="status" className={`text-sm ${className}`}>
-      <p className={`flex items-center gap-2 font-medium ${text.canStart ? 'text-zinc-200' : 'text-amber-200'}`}>
+    <div className={`text-sm ${className}`}>
+      {/* Only the headline is a live region: the countdown below changes every minute and shouldn't be announced. */}
+      <p role="status" className={`flex items-center gap-2 font-medium ${text.canStart ? 'text-zinc-200' : 'text-amber-200'}`}>
         <AllowanceDots allowance={state.allowance} />
         {text.headline}
       </p>
