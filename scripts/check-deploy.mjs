@@ -94,6 +94,7 @@ async function checkFunctions(signedIn) {
   const health = await invoke(signedIn, 'llm-health', {})
   if (health.status === 404) return fail('llm-health is deployed', 'not found. Deploy the functions (README, step 4)')
   if (health.data?.keyPresent === false) return fail('Gemini key is set', 'add the GEMINI_API_KEY secret (README, step 3)')
+  if (health.data?.overBudget) return warn('Gemini key works', 'not tested: this account has used its requests for today')
   const test = health.data?.test
   if (health.data?.ok) {
     pass('Gemini key works', `${health.data.model} answered in ${health.data.generateMs} ms`)

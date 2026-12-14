@@ -9,6 +9,8 @@ import { ScoreTrendChart } from '../features/dashboard/components/ScoreTrendChar
 import { StatTiles } from '../features/dashboard/components/StatTiles'
 import { CHART_GDS, summarise, type DashboardStats } from '../features/dashboard/stats'
 import { useHistory } from '../features/dashboard/useHistory'
+import { GdAllowanceNote } from '../features/gd/components/GdAllowanceNote'
+import { useGdAllowance } from '../features/gd/useGdAllowance'
 import { useProfile } from '../features/profile/useProfile'
 
 /**
@@ -20,6 +22,7 @@ export function DashboardPage() {
   const { profile, loading, error } = useProfile(user?.id)
   const { state: history, retry } = useHistory()
   const stats = useMemo(() => (history.status === 'ready' ? summarise(history.history) : null), [history])
+  const { state: allowance, now, reload: reloadAllowance, canStart } = useGdAllowance()
 
   return (
     <div className="min-h-screen">
@@ -38,9 +41,10 @@ export function DashboardPage() {
             )}
             <p className="mt-2 text-zinc-400">Ready for your next group discussion?</p>
           </div>
-          <Link to="/app/gd/new" className={buttonClass('primary')}>
-            Start a GD →
-          </Link>
+          <div className="flex w-full flex-col items-start gap-3 sm:w-auto sm:items-end">
+            <StartGdButton canStart={canStart} />
+            <GdAllowanceNote state={allowance} now={now} onRetry={reloadAllowance} className="max-w-sm" />
+          </div>
         </div>
 
         {history.status === 'loading' && <p className="mt-12 text-zinc-400">Loading your GDs…</p>}
@@ -54,7 +58,7 @@ export function DashboardPage() {
           </div>
         )}
 
-        {history.status === 'ready' && stats && history.history.length === 0 && <FirstGd />}
+        {history.status === 'ready' && stats && history.history.length === 0 && <FirstGd canStart={canStart} />}
 
         {history.status === 'ready' && stats && history.history.length > 0 && (
           <div className="mt-10 grid grid-cols-1 gap-10">
@@ -96,7 +100,7 @@ function ScoreTrend({ stats }: { stats: DashboardStats }) {
 }
 
 /** A brand-new account: nothing to show yet, so explain what this page will become. */
-function FirstGd() {
+function FirstGd({ canStart }: { canStart: boolean }) {
   return (
     <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
       <SpotlightCard className="p-8" spotlightColor="rgba(139, 92, 246, 0.25)">
@@ -104,9 +108,7 @@ function FirstGd() {
         <p className="mt-2 text-sm text-zinc-400">
           Pick a topic, a length and a difficulty, then hold your own against five AI panellists.
         </p>
-        <Link to="/app/gd/new" className={buttonClass('primary', 'mt-6')}>
-          Start a GD →
-        </Link>
+        <StartGdButton canStart={canStart} className="mt-6" />
       </SpotlightCard>
 
       <SpotlightCard className="p-8" spotlightColor="rgba(6, 182, 212, 0.25)">
@@ -118,5 +120,20 @@ function FirstGd() {
         </ul>
       </SpotlightCard>
     </div>
+  )
+}
+
+function StartGdButton({ canStart, className = '' }: { canStart: boolean; className?: string }) {
+  if (!canStart) {
+    return (
+      <button type="button" disabled className={buttonClass('primary', className)}>
+        Start a GD →
+      </button>
+    )
+  }
+  return (
+    <Link to="/app/gd/new" className={buttonClass('primary', className)}>
+      Start a GD →
+    </Link>
   )
 }

@@ -2,7 +2,9 @@
 // scorecards, and the browser can only end a GD, never rewrite it, score it or reopen it.
 // Only the gd-judge Edge Function writes scorecards, and it judges only the caller's own ended GDs.
 //
-// Usage (needs two existing, confirmed accounts):
+// It also checks the daily GD limit can't be dodged from the browser.
+//
+// Usage (needs two existing, confirmed accounts; user A starts one GD, so A needs a GD left today):
 //   node --env-file=.env.local scripts/check-rls.mjs a@example.com passA b@example.com passB
 
 import { createClient } from '@supabase/supabase-js'
@@ -71,7 +73,13 @@ const created = await a.client
   .insert({ topic: 'RLS check topic', difficulty: 'easy', duration_minutes: 5 })
   .select('id, user_id')
   .single()
-check('User A can create a GD session', !created.error && created.data.user_id === a.userId, created.error?.message)
+check(
+  'User A can create a GD session',
+  !created.error && created.data.user_id === a.userId,
+  created.error?.hint === 'daily_gd_limit'
+    ? 'user A has no GDs left in the last 24 hours: raise their daily_gd_limit (README, "Daily limits")'
+    : created.error?.message,
+)
 const sessionId = created.data?.id
 
 const firstLine = await a.client.from('gd_messages').insert({ session_id: sessionId, speaker: 'user', content: 'Hello panel' })
@@ -168,6 +176,23 @@ check('Logged-out visitors see no scorecards', (anonCards.data?.length ?? 0) ===
 
 const anonJudge = await invokeJudge(newClient(), sessionId)
 check('Logged-out visitors cannot call gd-judge', anonJudge.status === 401 || anonJudge.status === 404, `HTTP ${anonJudge.status}`)
+
+// ---- Daily limit ------------------------------------------------------------------------------
+
+const allowance = await b.client.rpc('my_gd_allowance')
+check('User B can read how many GDs they have left', allowance.data?.length === 1, allowance.error?.message ?? `limit ${allowance.data?.[0]?.gd_limit}`)
+
+const raise = await b.client.from('profiles').update({ daily_gd_limit: 1000 }).eq('id', b.userId).select()
+check('User B cannot raise their own daily limit', Boolean(raise.error), raise.error?.code ?? 'the update went through')
+
+const usage = await b.client.from('llm_usage').select('*')
+check('The request counts are not readable from the browser', Boolean(usage.error), usage.error?.code ?? `rows: ${usage.data?.length}`)
+
+const charge = await b.client.rpc('charge_llm_request', { p_user_id: a.userId })
+check("The browser cannot touch anyone's request count", Boolean(charge.error), charge.error?.code)
+
+const anonAllowance = await newClient().rpc('my_gd_allowance')
+check('Logged-out visitors cannot read an allowance', Boolean(anonAllowance.error), anonAllowance.error?.code ?? 'returned rows')
 
 console.log(results.join('\n'))
 process.exit(results.some(r => r.startsWith('FAIL')) ? 1 : 0)

@@ -7,8 +7,11 @@ import { inputClass } from '../components/ui/input'
 import { useAuth } from '../features/auth/AuthContext'
 import { PANEL } from '../features/gd/characters'
 import { DURATIONS_MINUTES, LIMITS, type Difficulty, type DurationMinutes } from '../features/gd/contract'
+import { isDailyLimitError } from '../features/gd/allowance'
+import { GdAllowanceNote } from '../features/gd/components/GdAllowanceNote'
 import { DIFFICULTY_LABELS } from '../features/gd/format'
 import { createSession } from '../features/gd/gdApi'
+import { useGdAllowance } from '../features/gd/useGdAllowance'
 import { CATEGORY_LABELS, TOPICS, randomTopic, type TopicCategory } from '../features/gd/topics'
 import { useProfile } from '../features/profile/useProfile'
 
@@ -58,6 +61,7 @@ export function GdSetupPage() {
   const { user } = useAuth()
   const { profile } = useProfile(user?.id)
   const navigate = useNavigate()
+  const { state: allowance, now, reload: reloadAllowance, canStart } = useGdAllowance()
 
   const [category, setCategory] = useState<TopicCategory>('tech')
   const [topic, setTopic] = useState(TOPICS[0].title)
@@ -79,14 +83,20 @@ export function GdSetupPage() {
 
   async function start(event: FormEvent) {
     event.preventDefault()
-    if (topicTooShort) return
+    if (topicTooShort || !canStart) return
     setStarting(true)
     setError(null)
     try {
       const id = await createSession({ topic: chosenTopic, difficulty, durationMinutes: duration })
       navigate(`/app/gd/${id}`)
-    } catch {
-      setError('Could not start the GD. Check your connection and try again.')
+    } catch (startError) {
+      if (isDailyLimitError(startError)) {
+        // Another tab or device used the last GD after this page loaded. The note below shows when the next one unlocks.
+        setError("You've used all your GDs for now.")
+        reloadAllowance()
+      } else {
+        setError('Could not start the GD. Check your connection and try again.')
+      }
       setStarting(false)
     }
   }
@@ -232,10 +242,15 @@ export function GdSetupPage() {
                 · {duration} min · {DIFFICULTY_LABELS[difficulty]}
               </span>
             </p>
-            <button type="submit" disabled={starting || topicTooShort} className={buttonClass('primary', '', 'lg')}>
+            <button
+              type="submit"
+              disabled={starting || topicTooShort || !canStart}
+              className={buttonClass('primary', '', 'lg')}
+            >
               {starting ? 'Starting…' : 'Enter the GD room →'}
             </button>
           </div>
+          <GdAllowanceNote state={allowance} now={now} onRetry={reloadAllowance} compact={canStart} className="mt-3" />
           {error && (
             <p role="alert" className="mt-2 text-sm text-red-300">
               {error}

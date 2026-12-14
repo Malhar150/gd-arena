@@ -85,6 +85,7 @@ export type Database = {
       }
       gd_sessions: {
         Row: {
+          created_at: string
           difficulty: string
           duration_minutes: number
           end_reason: string | null
@@ -98,6 +99,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          created_at?: string
           difficulty: string
           duration_minutes: number
           end_reason?: string | null
@@ -110,6 +112,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          created_at?: string
           difficulty?: string
           duration_minutes?: number
           end_reason?: string | null
@@ -123,20 +126,42 @@ export type Database = {
         }
         Relationships: []
       }
+      llm_usage: {
+        Row: {
+          day: string
+          requests: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          requests?: number
+          user_id: string
+        }
+        Update: {
+          day?: string
+          requests?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
+          daily_gd_limit: number
           display_name: string
           id: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          daily_gd_limit?: number
           display_name: string
           id: string
         }
         Update: {
           created_at?: string
+          daily_gd_limit?: number
           display_name?: string
           id?: string
         }
@@ -147,7 +172,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      charge_llm_request: { Args: { p_user_id: string }; Returns: boolean }
+      my_gd_allowance: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          gd_limit: number
+          next_unlock_at: string
+          used: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

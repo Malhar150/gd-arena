@@ -1,18 +1,23 @@
 // Health check: is the Gemini key set, which models can it use, and does one tiny call work?
 // Only signed-in users can call it, and it never returns the key itself.
-// Each call uses one request from the daily Gemini quota.
+// Each call uses one request from the daily Gemini quota, and one from the caller's daily budget.
 
 import { signedInUserId } from '../_shared/auth.ts'
+import { chargeLlmRequest } from '../_shared/budget.ts'
 import { handlePreflight, json } from '../_shared/http.ts'
 import { generate, listModels, MODEL } from '../_shared/llm.ts'
 
 Deno.serve(async req => {
   const preflight = handlePreflight(req)
   if (preflight) return preflight
-  if (!(await signedInUserId(req))) return json({ error: 'Log in to use the GD panel' }, 401)
+  const userId = await signedInUserId(req)
+  if (!userId) return json({ error: 'Log in to use the GD panel' }, 401)
 
   if (!Deno.env.get('GEMINI_API_KEY')) {
     return json({ ok: false, keyPresent: false, message: 'GEMINI_API_KEY secret is not set' }, 500)
+  }
+  if (!(await chargeLlmRequest(userId))) {
+    return json({ ok: false, keyPresent: true, overBudget: true, message: 'This account has used its requests for today' }, 429)
   }
 
   const { listModels: wantModels = false, thinkingLevel, model } = await req.json().catch(() => ({}))

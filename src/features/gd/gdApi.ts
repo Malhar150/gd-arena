@@ -14,6 +14,7 @@ import {
   type Speaker,
 } from './contract'
 import type { ChatMessage, EndReason, MessageFlags, MessageSource } from './engine/types'
+import type { GdAllowance } from './allowance'
 import { SCORE_CATEGORIES, type JudgeResponse, type ScoreCategory, type Scorecard } from './scorecard'
 
 export interface GdSession {
@@ -65,6 +66,10 @@ function toFlags(json: Json): MessageFlags {
   }
 }
 
+/**
+ * Starts a GD. The database refuses it once the daily limit is reached: check the error with
+ * isDailyLimitError from ./allowance.
+ */
 export async function createSession(input: NewSession): Promise<string> {
   const { data, error } = await supabase
     .from('gd_sessions')
@@ -80,6 +85,17 @@ export async function createSession(input: NewSession): Promise<string> {
     .single()
   if (error) throw error
   return data.id
+}
+
+/** How many GDs the signed-in user can still start (see the add_daily_gd_limit migration). */
+export async function fetchAllowance(): Promise<GdAllowance> {
+  const { data, error } = await supabase.rpc('my_gd_allowance')
+  if (error) throw error
+  const row = data[0]
+  if (!row) throw new Error('No allowance returned')
+  // Null unless every GD is used up. The generated types can't tell that a function's column may be null.
+  const nextUnlockAt: string | null = row.next_unlock_at
+  return { limit: row.gd_limit, used: row.used, nextUnlockAt: nextUnlockAt ? new Date(nextUnlockAt) : null }
 }
 
 export async function fetchSession(id: string): Promise<GdSession | null> {
