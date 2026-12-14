@@ -50,7 +50,7 @@ function MessageRow({
 
   return (
     <li id={messageElementId(message.id)} className={`flex scroll-mt-24 gap-3 ${isUser ? 'flex-row-reverse text-right' : ''}`}>
-      <Avatar speaker={message.speaker} userName={userName} size="sm" />
+      <Avatar speaker={message.speaker} size="sm" />
       <div className={`max-w-[85%] sm:max-w-[75%] ${isUser ? 'items-end' : ''} flex flex-col`}>
         <div className={`flex flex-wrap items-center gap-2 ${isUser ? 'justify-end' : ''}`}>
           <span className={`text-sm font-semibold ${nameClass}`}>{isUser ? 'You' : name}</span>
@@ -75,10 +75,10 @@ function MessageRow({
   )
 }
 
-function TypingIndicator({ speaker, userName }: { speaker: AiSpeaker; userName: string }) {
+function TypingIndicator({ speaker }: { speaker: AiSpeaker }) {
   return (
     <li className="flex items-center gap-3" aria-live="polite">
-      <Avatar speaker={speaker} userName={userName} size="sm" active />
+      <Avatar speaker={speaker} size="sm" active />
       <span className="text-sm text-zinc-400">
         <span className={CHARACTERS[speaker].nameClass}>{CHARACTERS[speaker].name}</span> is typing
         <span className="ml-1 inline-flex gap-0.5 align-middle" aria-hidden="true">
@@ -119,7 +119,7 @@ export function Transcript({ messages, userName, typingSpeaker = null, followLat
         {messages.map(message => (
           <MessageRow key={message.id} message={message} userName={userName} highlights={highlights?.get(message.id)} />
         ))}
-        {typingSpeaker && <TypingIndicator speaker={typingSpeaker} userName={userName} />}
+        {typingSpeaker && <TypingIndicator speaker={typingSpeaker} />}
       </ol>
     </div>
   )

@@ -1,9 +1,8 @@
-import { CHARACTERS, USER_STYLE, speakerName } from '../characters'
+import { CHARACTERS, USER_STYLE } from '../characters'
 import type { Speaker } from '../contract'
 
 interface AvatarProps {
   speaker: Speaker
-  userName: string
   size?: 'sm' | 'md' | 'lg'
   /** Pulse the ring, e.g. while this person is typing. */
   active?: boolean
@@ -15,9 +14,10 @@ const SIZES = {
   lg: 'h-12 w-12 text-base',
 }
 
-export function Avatar({ speaker, userName, size = 'md', active = false }: AvatarProps) {
+export function Avatar({ speaker, size = 'md', active = false }: AvatarProps) {
   const colours = speaker === 'user' ? USER_STYLE.avatarClass : CHARACTERS[speaker].avatarClass
-  const initial = speakerName(speaker, userName).charAt(0).toUpperCase()
+  // Panellists are letters (A-E), so the user's own initial could clash with one: their circle says "You".
+  const label = speaker === 'user' ? 'You' : CHARACTERS[speaker].name.charAt(0).toUpperCase()
   return (
     <span
       aria-hidden="true"
@@ -25,7 +25,7 @@ export function Avatar({ speaker, userName, size = 'md', active = false }: Avata
         active ? 'ring-2 motion-safe:animate-pulse' : ''
       }`}
     >
-      {initial}
+      {label}
     </span>
   )
 }

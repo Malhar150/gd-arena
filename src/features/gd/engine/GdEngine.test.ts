@@ -18,7 +18,7 @@ function cannedModel(request: DirectorRequest): DirectorTurn[] {
     case 'user_typing':
       return [line('vikram', 'Sorry, let me jump in here.')]
     default:
-      return [line('vikram', 'Point one from Vikram.'), line('arjun', 'Roughly half agree.'), line('kabir', 'Speaking of cricket...')]
+      return [line('vikram', 'Point one from B.'), line('arjun', 'Roughly half agree.'), line('kabir', 'Speaking of cricket...')]
   }
 }
 
@@ -96,7 +96,7 @@ describe('GdEngine', () => {
   it('drops unplayed lines when the user speaks, and the panel reacts to the user', async () => {
     const { engine, requests, speakers } = setup()
     engine.start()
-    await advance(13_000) // opening, then Vikram's line is being typed or shown
+    await advance(13_000) // opening, then B's line is being typed or shown
     expect(engine.sendUserMessage('  I think hybrid works best for Tier-2 cities.  ')).toBe(true)
 
     const afterUser = speakers()

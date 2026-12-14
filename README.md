@@ -57,13 +57,15 @@ the topic off course, and an evaluator who tells you the truth. GD Arena gives y
 
 ## Meet the panel
 
+Like candidates on a real GD sheet, the panellists are known only by a letter.
+
 | | Panellist | Role | What they do to you |
-| :-: | --- | --- | --- |
-| 🔵 | **Ananya** | Moderator | Opens the GD, keeps time, and invites you in after 4 panel lines of silence |
-| 🔴 | **Vikram** | The aggressive one | Strong opinions, goes after weak points, and is usually the one who cuts you off |
-| 🟢 | **Arjun** | The data guy | Backs every point with rough, well-known numbers, and hedges rather than inventing precise ones |
-| 🟣 | **Meera** | The quiet one | Rarely speaks. When she does, it is short and sharp |
-| 🟠 | **Kabir** | The off-topic one | Friendly, but drifts into tangents. Practise pulling the group back on track |
+| :-: | :-: | --- | --- |
+| 🔵 | **A** | Moderator | Opens the GD, keeps time, and invites you in after 4 panel lines of silence |
+| 🔴 | **B** | The aggressive one | Strong opinions, goes after weak points, and is usually the one who cuts you off |
+| 🟢 | **C** | The data guy | Backs every point with rough, well-known numbers, and hedges rather than inventing precise ones |
+| 🟣 | **D** | The quiet one | Rarely speaks. When she does, it is short and sharp |
+| 🟠 | **E** | The off-topic one | Friendly, but drifts into tangents. Practise pulling the group back on track |
 
 A hidden **director** decides who speaks next and writes their lines. Three difficulties change how hard the
 panel pushes: **Easy** is polite and nobody interrupts; on **Medium** and **Hard**, type for more than
@@ -535,9 +537,12 @@ A plain TypeScript class runs the clock and the pacing; rules the model must not
   Gemini calls) and carries on when you come back. The GD clock keeps running, as in a real GD, but if time
   runs out while you are away, the conclusion round waits for you.
 - Rules the model cannot break are enforced in code (`supabase/functions/gd-director/turns.ts`):
-  no speaker twice in a row, only cut-ins can interrupt, Ananya invites a silent user after 4 panel lines,
+  no speaker twice in a row, only cut-ins can interrupt, the moderator (A) invites a silent user after 4 panel lines,
   and in the conclusion round at most two panellists sum up before the user gets the last word.
 - Every line is saved to `gd_messages` as it appears, so a reload resumes the same GD.
+- On screen and in every prompt the panellists are letters (`SPEAKER_NAMES` in `_shared/gd-contract.ts`). In
+  code and in `gd_messages.speaker` they keep the ids `ananya`, `vikram`, `arjun`, `meera` and `kabir`, so GDs
+  saved before the switch still open. The director's reply names a letter, and `turns.ts` maps it back to the id.
 
 </details>
 
@@ -621,7 +626,7 @@ A new account sees a short "Start your first GD" panel instead of empty charts.
 <details>
 <summary>Read more</summary>
 
-An animated preview of the panel talking (Vikram cutting in included), the five characters, three steps, and
+An animated preview of the panel talking (B cutting in included), the five characters, three steps, and
 a sample scorecard. The sample is labelled as one, and every animation is skipped if your device asks for
 reduced motion.
 

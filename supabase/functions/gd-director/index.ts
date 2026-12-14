@@ -7,7 +7,7 @@
 
 import { signedInUserId } from '../_shared/auth.ts'
 import { chargeLlmRequest } from '../_shared/budget.ts'
-import type { DirectorResponse } from '../_shared/gd-contract.ts'
+import { AI_SPEAKERS, SPEAKER_NAMES, type DirectorResponse } from '../_shared/gd-contract.ts'
 import { handlePreflight, json } from '../_shared/http.ts'
 import { generate } from '../_shared/llm.ts'
 import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
@@ -24,7 +24,8 @@ const TURNS_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          speaker: { type: 'string', enum: ['ananya', 'vikram', 'arjun', 'meera', 'kabir'] },
+          // The panel's letters (A-E), as the prompt names them. turns.ts maps them back to the stored ids.
+          speaker: { type: 'string', enum: AI_SPEAKERS.map(id => SPEAKER_NAMES[id]) },
           message: { type: 'string' },
           interruptsUser: { type: 'boolean' },
           invitesUser: { type: 'boolean' },

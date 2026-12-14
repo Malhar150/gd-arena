@@ -53,9 +53,21 @@ describe('parseDirectorTurns', () => {
     expect(parseDirectorTurns(text)).toEqual([turn('vikram', 'I disagree.')])
   })
 
-  it('handles code fences, a bare object and a leading speaker name', () => {
-    const text = '```json\n{"speaker":"Arjun","message":"Arjun: Roughly 40% of tasks could change."}\n```'
+  it('maps the letter the model uses to the stored speaker id', () => {
+    const text = JSON.stringify({ turns: [{ speaker: 'B', message: 'I disagree.' }, { speaker: 'c', message: 'Roughly half.' }] })
+    expect(parseDirectorTurns(text)).toEqual([turn('vikram', 'I disagree.'), turn('arjun', 'Roughly half.')])
+  })
+
+  it('handles code fences, a bare object and a leading speaker label', () => {
+    const text = '```json\n{"speaker":"C","message":"**C**: Roughly 40% of tasks could change."}\n```'
     expect(parseDirectorTurns(text)).toEqual([turn('arjun', 'Roughly 40% of tasks could change.')])
+    const old = '{"speaker":"Arjun","message":"Arjun: Roughly 40% of tasks could change."}'
+    expect(parseDirectorTurns(old)).toEqual([turn('arjun', 'Roughly 40% of tasks could change.')])
+  })
+
+  it('keeps a line that only starts with a letter', () => {
+    const text = JSON.stringify({ speaker: 'D', message: 'A-grade colleges are not the whole story.' })
+    expect(parseDirectorTurns(text)).toEqual([turn('meera', 'A-grade colleges are not the whole story.')])
   })
 
   it('drops turns for unknown speakers or the user, and returns null when nothing is usable', () => {
@@ -89,7 +101,7 @@ describe('applyDirectorRules', () => {
     expect(result.map(t => t.speaker)).toEqual(['vikram'])
   })
 
-  it('makes Ananya invite the user when an invite is due and the model forgot', () => {
+  it('makes the moderator invite the user when an invite is due and the model forgot', () => {
     const result = applyDirectorRules([turn('vikram'), turn('arjun'), turn('kabir')], request({ inviteUser: true, userSilentTurns: 5 }))
     expect(result.map(t => t.speaker)).toEqual(['vikram', 'arjun', 'ananya'])
     expect(result.at(-1)).toMatchObject({ invitesUser: true })

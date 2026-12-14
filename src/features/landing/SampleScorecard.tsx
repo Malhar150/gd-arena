@@ -51,16 +51,16 @@ export function SampleScorecard() {
 
       <div className="mt-6 rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">What you could have said</p>
-        <p className="mt-1 text-sm text-zinc-400">When Vikram said labs are broken:</p>
+        <p className="mt-1 text-sm text-zinc-400">When B said labs are broken:</p>
         <p className="mt-1 text-sm leading-relaxed text-white">
-          “Fair point, Vikram, but the logic does not need a lab. Flowcharts and puzzles on paper cost nothing.”
+          “Fair point, B, but the logic does not need a lab. Flowcharts and puzzles on paper cost nothing.”
         </p>
       </div>
 
       <p className="mt-4 text-sm text-zinc-300">
         <span className="text-zinc-500">Tip: </span>
         Answer a cut-in by naming the person before you counter.{' '}
-        <span className="text-violet-200">Try: “I hear you, Vikram, but…”</span>
+        <span className="text-violet-200">Try: “I hear you, B, but…”</span>
       </p>
     </div>
   )

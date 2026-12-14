@@ -35,7 +35,7 @@ export function HeroPreview() {
       <ul className="mt-4 grid gap-3.5">
         {LINES.map((line, index) => (
           <motion.li key={index} className="flex gap-3" {...appear(index)}>
-            <Avatar speaker={line.speaker} userName="You" size="sm" />
+            <Avatar speaker={line.speaker} size="sm" />
             <div className="min-w-0">
               <p className="text-xs">
                 <span className={line.speaker === 'user' ? 'font-semibold text-white' : `font-semibold ${CHARACTERS[line.speaker].nameClass}`}>
@@ -48,8 +48,8 @@ export function HeroPreview() {
           </motion.li>
         ))}
         <motion.li className="flex items-center gap-3 text-xs text-zinc-500" {...appear(LINES.length)}>
-          <Avatar speaker="arjun" userName="You" size="sm" active />
-          Arjun is typing…
+          <Avatar speaker="arjun" size="sm" active />
+          {CHARACTERS.arjun.name} is typing…
         </motion.li>
       </ul>
     </figure>

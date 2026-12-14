@@ -20,7 +20,7 @@ const STEPS = [
   },
   {
     title: 'Hold your ground',
-    text: 'Type your points while the panel argues back. Vikram cuts in if you take too long, and Ananya calls on you if you go quiet.',
+    text: 'Type your points while the panel argues back. B cuts in if you take too long, and the moderator calls on you if you go quiet.',
   },
   {
     title: 'Get an honest scorecard',
@@ -118,7 +118,7 @@ export function LandingPage() {
               return (
                 <li key={id}>
                   <SpotlightCard className="h-full p-5" spotlightColor={character.spotlight}>
-                    <Avatar speaker={id} userName="" size="lg" />
+                    <Avatar speaker={id} size="lg" />
                     <p className={`mt-4 font-semibold ${character.nameClass}`}>{character.name}</p>
                     <p className="text-sm text-zinc-300">{character.role}</p>
                     <p className="mt-3 text-sm leading-relaxed text-zinc-400">{character.blurb}</p>

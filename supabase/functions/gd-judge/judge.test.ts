@@ -16,7 +16,7 @@ function sampleGd(): TranscriptMessage[] {
     line('ananya', 'Good morning everyone. The topic is remote work. The floor is open.', {}, 0),
     line('user', 'Basically I think remote work helps productivity, because people save around two hours of commute every day.', {}, 12),
     line('vikram', 'See, that is a very rosy picture. Collaboration suffers badly.'),
-    line('user', 'I disagree, Vikram. Tools like shared documents make collaboration faster, not slower.'),
+    line('user', 'I disagree, B. Tools like shared documents make collaboration faster, not slower.'),
     line('vikram', 'Sorry to jump in, but juniors learn by watching seniors.', { interruptsUser: true }),
     line('ananya', 'Let us hear a conclusion. Please go ahead.', { invitesUser: true }),
     line('user', 'To conclude, a hybrid model with two office days gives us the best of both, you know.', { isConclusion: true }),
@@ -29,10 +29,10 @@ function reply(overrides: Record<string, unknown> = {}) {
     scores: { content: score(7), clarity: score(6), listening: score(7), leadership: score(5), interruptions: score(6) },
     bestMoment: { message: 'Y2', quote: 'Tools like shared documents make collaboration faster, not slower.', why: 'You countered with a concrete example.' },
     weakestMoment: { message: 'Y1', quote: 'Basically I think remote work helps productivity', why: 'You opened with a filler.' },
-    missedChance: { message: 'P2', answer: '"Fair, Vikram, but juniors can shadow seniors on calls too. Hybrid fixes that."' },
+    missedChance: { message: 'P2', answer: '"Fair, B, but juniors can shadow seniors on calls too. Hybrid fixes that."' },
     tips: [
-      { advice: 'Open with a clear stand when Ananya opens the floor.', example: '"I believe hybrid work is the best of both."' },
-      { advice: 'Name the person you answer, as when Vikram cut in on you.', example: 'Fair point, Vikram, but…' },
+      { advice: 'Open with a clear stand when the moderator opens the floor.', example: '"I believe hybrid work is the best of both."' },
+      { advice: 'Name the person you answer, as when B cut in on you.', example: 'Fair point, B, but…' },
       { advice: 'Summarise both sides before concluding.', example: 'To sum up, both sides agree on flexibility.' },
     ],
     verdict: 'A solid, well-argued performance.',
@@ -84,7 +84,7 @@ describe('parseJudgement', () => {
     expect(judgement?.weakest?.messageId).toBe(messages[1].id)
     expect(judgement?.tips).toHaveLength(3)
     expect(judgement?.tips[0]).toEqual({
-      advice: 'Open with a clear stand when Ananya opens the floor.',
+      advice: 'Open with a clear stand when the moderator opens the floor.',
       example: 'I believe hybrid work is the best of both.',
     })
     expect(judgement?.model).toBe('test-model')
@@ -96,7 +96,7 @@ describe('parseJudgement', () => {
       messageId: messages[2].id,
       speaker: 'vikram',
       line: 'See, that is a very rosy picture. Collaboration suffers badly.',
-      answer: 'Fair, Vikram, but juniors can shadow seniors on calls too. Hybrid fixes that.',
+      answer: 'Fair, B, but juniors can shadow seniors on calls too. Hybrid fixes that.',
     })
   })
 
@@ -157,8 +157,8 @@ describe('withoutLabels', () => {
 
   it('never shows the internal labels the judge uses', () => {
     expect(withoutLabels('You opened well (Y1) and stayed calm.', labels)).toBe('You opened well and stayed calm.')
-    expect(withoutLabels('When Vikram pushed back in P2, you went quiet.', labels)).toBe(
-      'When Vikram pushed back in Vikram\'s line “See, that is a very rosy…”, you went quiet.',
+    expect(withoutLabels('When B pushed back in P2, you went quiet.', labels)).toBe(
+      'When B pushed back in B\'s line “See, that is a very rosy…”, you went quiet.',
     )
     expect(withoutLabels('Your point in Y1 lacked an example.', labels)).toBe(
       'Your point in your message “Basically I think remote work helps…” lacked an example.',
@@ -205,12 +205,12 @@ describe('a brief GD (under 20 words)', () => {
 describe('tips', () => {
   it('keeps a tip without an example, and a plain-text tip, instead of throwing the judgement away', () => {
     const judgement = parseJudgement(
-      reply({ tips: [{ advice: 'Answer Vikram with a reason.' }, 'Open earlier.', { advice: 'Conclude.', example: "'Overall, hybrid wins.'" }] }),
+      reply({ tips: [{ advice: 'Answer B with a reason.' }, 'Open earlier.', { advice: 'Conclude.', example: "'Overall, hybrid wins.'" }] }),
       sampleGd(),
       'm',
     )
     expect(judgement?.tips).toEqual([
-      { advice: 'Answer Vikram with a reason.' },
+      { advice: 'Answer B with a reason.' },
       { advice: 'Open earlier.' },
       { advice: 'Conclude.', example: 'Overall, hybrid wins.' },
     ])
@@ -229,7 +229,7 @@ describe('tips', () => {
 })
 
 describe('verifyQuote', () => {
-  const content = "I disagree, Vikram. Tools like shared documents make collaboration faster, not slower."
+  const content = "I disagree, B. Tools like shared documents make collaboration faster, not slower."
 
   it('returns the exact words when the model quoted correctly, even with curly quotes or ellipses', () => {
     expect(verifyQuote('“Tools like shared documents make collaboration faster”', content)).toBe(
@@ -263,8 +263,8 @@ describe('buildJudgePrompt', () => {
     })
     expect(prompt).toContain('[Y1] Riya: Basically')
     expect(prompt).toContain('[Y3] Riya (conclusion): To conclude')
-    expect(prompt).toContain('[P1] Ananya: Good morning')
-    expect(prompt).toContain('[P3] Vikram (cut in on the candidate): Sorry')
+    expect(prompt).toContain('[P1] A: Good morning')
+    expect(prompt).toContain('[P3] B (cut in on the candidate): Sorry')
     expect(prompt).not.toContain('[Y4]')
     expect(prompt).toContain('Filler words: 2')
     expect(prompt).toContain('Share of turns: 43% (3 of 7 messages)')

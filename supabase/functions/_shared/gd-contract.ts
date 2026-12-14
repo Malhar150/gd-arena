@@ -4,16 +4,19 @@
 // through Deno), so the request and response shapes can never drift apart.
 // Keep it to plain types and constants: no Deno or browser APIs in here.
 
+// The ids are the panel's original names. They are stored with every saved message, so they stay as
+// they are; what people see (in the app, and in what the AI writes) is the letter in SPEAKER_NAMES.
 export const AI_SPEAKERS = ['ananya', 'vikram', 'arjun', 'meera', 'kabir'] as const
 export type AiSpeaker = (typeof AI_SPEAKERS)[number]
 export type Speaker = AiSpeaker | 'user'
 
+/** What each panellist is called on screen and in the AI's lines, like candidates on a real GD sheet. */
 export const SPEAKER_NAMES: Record<AiSpeaker, string> = {
-  ananya: 'Ananya',
-  vikram: 'Vikram',
-  arjun: 'Arjun',
-  meera: 'Meera',
-  kabir: 'Kabir',
+  ananya: 'A',
+  vikram: 'B',
+  arjun: 'C',
+  meera: 'D',
+  kabir: 'E',
 }
 
 export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const
@@ -24,7 +27,7 @@ export type DurationMinutes = (typeof DURATIONS_MINUTES)[number]
 
 /** Why the browser is asking the director for more lines. */
 export type DirectorReason =
-  /** Ananya opened the floor and nobody has started yet. */
+  /** The moderator opened the floor and nobody has started yet. */
   | 'open_floor'
   /** Keep the discussion going. */
   | 'continue'

@@ -1,7 +1,7 @@
 // How each participant looks and sounds in the room.
 // Their personalities (what they say) live on the server, in the director's prompt.
 
-import type { AiSpeaker, Speaker } from './contract'
+import { SPEAKER_NAMES, type AiSpeaker, type Speaker } from './contract'
 
 /**
  * Voice settings for version 2 (spoken GDs). Unused in the text version, but every
@@ -38,7 +38,7 @@ export interface Character {
 export const CHARACTERS: Record<AiSpeaker, Character> = {
   ananya: {
     id: 'ananya',
-    name: 'Ananya',
+    name: SPEAKER_NAMES.ananya,
     role: 'Moderator',
     blurb: 'Opens the GD, keeps time and makes sure quiet people get a turn, including you.',
     avatarClass: 'bg-indigo-500/20 text-indigo-200 ring-indigo-400/40',
@@ -48,7 +48,7 @@ export const CHARACTERS: Record<AiSpeaker, Character> = {
   },
   vikram: {
     id: 'vikram',
-    name: 'Vikram',
+    name: SPEAKER_NAMES.vikram,
     role: 'The aggressive one',
     blurb: 'Strong opinions, cuts people off and goes straight after weak points, yours too.',
     avatarClass: 'bg-rose-500/20 text-rose-200 ring-rose-400/40',
@@ -58,7 +58,7 @@ export const CHARACTERS: Record<AiSpeaker, Character> = {
   },
   arjun: {
     id: 'arjun',
-    name: 'Arjun',
+    name: SPEAKER_NAMES.arjun,
     role: 'The data guy',
     blurb: 'Backs every point with rough, well-known numbers, and never makes up precise ones.',
     avatarClass: 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/40',
@@ -68,7 +68,7 @@ export const CHARACTERS: Record<AiSpeaker, Character> = {
   },
   meera: {
     id: 'meera',
-    name: 'Meera',
+    name: SPEAKER_NAMES.meera,
     role: 'The quiet one',
     blurb: 'Rarely speaks. When she does, it is short and sharp.',
     avatarClass: 'bg-fuchsia-500/20 text-fuchsia-200 ring-fuchsia-400/40',
@@ -78,7 +78,7 @@ export const CHARACTERS: Record<AiSpeaker, Character> = {
   },
   kabir: {
     id: 'kabir',
-    name: 'Kabir',
+    name: SPEAKER_NAMES.kabir,
     role: 'The off-topic one',
     blurb: 'Friendly, but drifts into tangents. Practise pulling the group back on track.',
     avatarClass: 'bg-amber-500/20 text-amber-200 ring-amber-400/40',

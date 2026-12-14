@@ -7,6 +7,8 @@ import {
   DIFFICULTIES,
   DURATIONS_MINUTES,
   LIMITS,
+  SPEAKER_NAMES,
+  type AiSpeaker,
   type DirectorReason,
   type DirectorRequest,
   type DirectorTurn,
@@ -111,9 +113,25 @@ function extractJson(text: string): unknown {
   }
 }
 
-/** Remove a leading "Vikram:" or "**Vikram**:" the model may add despite instructions. */
+/** The model names speakers by letter ("B"); older replies used the ids ("vikram"). Either maps to the id. */
+function toSpeakerId(raw: string): AiSpeaker | null {
+  const value = raw.trim().toLowerCase()
+  if (isOneOf(AI_SPEAKERS, value)) return value
+  return AI_SPEAKERS.find(id => SPEAKER_NAMES[id].toLowerCase() === value) ?? null
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Remove a leading "B:", "**B**:" or "Vikram:" the model may add despite instructions. A colon is required,
+ * so a line that merely starts with the letter ("A-grade colleges...") is left alone.
+ */
+const SPEAKER_PREFIX = new RegExp(
+  `^\\s*\\**\\s*(?:${[...AI_SPEAKERS, ...Object.values(SPEAKER_NAMES)].map(escapeRegExp).join('|')})\\s*\\**\\s*:\\s*`,
+  'i',
+)
 function stripSpeakerPrefix(message: string): string {
-  return message.replace(/^\s*\**\s*(ananya|vikram|arjun|meera|kabir)\s*\**\s*[:-]\s*/i, '').trim()
+  return message.replace(SPEAKER_PREFIX, '').trim()
 }
 
 /**
@@ -133,8 +151,8 @@ export function parseDirectorTurns(text: string): DirectorTurn[] | null {
   const turns: DirectorTurn[] = []
   for (const raw of rawTurns) {
     if (!isRecord(raw)) continue
-    const speaker = typeof raw.speaker === 'string' ? raw.speaker.trim().toLowerCase() : ''
-    if (!isOneOf(AI_SPEAKERS, speaker)) continue
+    const speaker = typeof raw.speaker === 'string' ? toSpeakerId(raw.speaker) : null
+    if (!speaker) continue
     const message = typeof raw.message === 'string' ? stripSpeakerPrefix(raw.message).slice(0, LIMITS.turnLength) : ''
     if (!message) continue
     turns.push({
@@ -158,9 +176,9 @@ export function inviteLine(request: DirectorRequest): string {
 /**
  * Enforce the rules in code, whatever the model returned:
  * - no speaker twice in a row, at most maxTurns lines;
- * - only a cut-in (user_typing) can interrupt the user, and Ananya never cuts in;
+ * - only a cut-in (user_typing) can interrupt the user, and the moderator never cuts in;
  * - conclusions come from participants, not the moderator, and invite nobody;
- * - when the browser says an invite is due, the batch ends with Ananya inviting the user;
+ * - when the browser says an invite is due, the batch ends with the moderator inviting the user;
  * - nothing is said after a line that invites the user, so they get the floor.
  */
 export function applyDirectorRules(turns: DirectorTurn[], request: DirectorRequest): DirectorTurn[] {

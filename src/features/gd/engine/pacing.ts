@@ -4,7 +4,7 @@
 import type { Difficulty, DurationMinutes } from '../contract'
 
 export interface Pace {
-  /** After Ananya opens, how long the panel waits for the user to start first. */
+  /** After the moderator opens, how long the panel waits for the user to start first. */
   openingWaitMs: number
   /** After someone invites the user, how long the panel waits for them. */
   waitAfterInviteMs: number

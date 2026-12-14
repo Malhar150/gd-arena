@@ -22,7 +22,7 @@ export function ParticipantList({ userName, typingSpeaker, counts }: Participant
               typing ? 'border-white/20 bg-white/10' : 'border-white/5 bg-white/[0.03]'
             }`}
           >
-            <Avatar speaker={character.id} userName={userName} active={typing} size="sm" />
+            <Avatar speaker={character.id} active={typing} size="sm" />
             <div className="min-w-0">
               <p className={`text-sm font-semibold ${character.nameClass}`}>{character.name}</p>
               <p className="hidden truncate text-xs text-zinc-500 lg:block">{typing ? 'typing…' : character.role}</p>
@@ -34,7 +34,7 @@ export function ParticipantList({ userName, typingSpeaker, counts }: Participant
         )
       })}
       <li className="flex min-w-max items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-500/5 px-2 py-1.5 lg:min-w-0 lg:gap-3 lg:px-3 lg:py-2">
-        <Avatar speaker="user" userName={userName} size="sm" />
+        <Avatar speaker="user" size="sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-violet-300">{userName}</p>
           <p className="hidden text-xs text-zinc-500 lg:block">You</p>

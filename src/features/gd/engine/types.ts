@@ -28,9 +28,9 @@ export type EndReason = 'time_up' | 'user_ended'
 
 /**
  * discussion      → the main GD.
- * conclusions     → time is up: Ananya asks for conclusions and a couple of panelists give theirs.
+ * conclusions     → time is up: the moderator asks for conclusions and a couple of panelists give theirs.
  * user_conclusion → the user's one chance to conclude.
- * ending          → Ananya's closing line is on its way.
+ * ending          → the moderator's closing line is on its way.
  * ended           → saved and over.
  */
 export type GdPhase = 'discussion' | 'conclusions' | 'user_conclusion' | 'ending' | 'ended'

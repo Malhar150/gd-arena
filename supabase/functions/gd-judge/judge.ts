@@ -1,7 +1,7 @@
 // The LLM half of the scorecard: the prompt, the JSON shape we ask for, and the checks that
 // turn the model's reply into a trustworthy judgement (or reject it so it can be asked again).
 
-import { SPEAKER_NAMES, type AiSpeaker } from '../_shared/gd-contract.ts'
+import { AI_SPEAKERS, SPEAKER_NAMES, type AiSpeaker } from '../_shared/gd-contract.ts'
 import {
   BRIEF_MAX_CATEGORY,
   BRIEF_MAX_OVERALL,
@@ -61,9 +61,14 @@ function briefRules(userName: string, words: number): string {
 - Aim the verdict, missedChance and tips at getting into the discussion: making a first point early, answering an invitation, and building on someone else's point.`
 }
 
+const PANELLISTS = AI_SPEAKERS.filter(id => id !== 'ananya')
+  .map(id => SPEAKER_NAMES[id])
+  .join(', ')
+
 export function buildJudgeSystemPrompt(userName: string, metrics: GdMetrics): string {
   return `You are the evaluator for a placement-style group discussion (GD) practice session at an Indian college.
-Five AI participants (Ananya the moderator, Vikram, Arjun, Meera, Kabir) discussed a topic with one human candidate, ${userName}.
+Five AI participants, known only by letters (${SPEAKER_NAMES.ananya} is the moderator; ${PANELLISTS} argue), discussed a topic with one human candidate, ${userName}.
+Refer to them by their letter ("C's point about costs"). Don't start a sentence with ${SPEAKER_NAMES.ananya}'s letter, because it reads like the word "A": write "the moderator" instead.
 You evaluate ONLY ${userName}. The AI participants are not being judged.
 The GD happens in a text chat: everyone types their lines. Never mention voice, tone of voice, unmuting or body language.
 
