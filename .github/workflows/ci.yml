@@ -41,5 +41,8 @@ jobs:
         with:
           deno-version: v2.9.9
       # The Edge Functions run on Deno, not Node, so the app's TypeScript build never checks them.
-      - run: deno check gd-director/index.ts gd-judge/index.ts llm-health/index.ts
+      # --node-modules-dir=none: download the exact npm versions the functions import, as Supabase does,
+      # instead of looking for the app's node_modules (Deno would, because of the package.json at the root).
+      # --no-lock: don't write a deno.lock file into the repo.
+      - run: deno check --node-modules-dir=none --no-lock gd-director/index.ts gd-judge/index.ts llm-health/index.ts
         working-directory: supabase/functions
