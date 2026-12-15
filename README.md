@@ -137,8 +137,9 @@ flowchart LR
 - [x] **Accounts:** sign-up confirmed with an emailed code, forgot password, change password
 - [x] **Phase 5:** deployment guide, a script that checks a deployed copy, an auth check in every Edge Function
 - [x] **Daily GD limit:** 3 GDs in any 24 hours per account, enforced by the database
-- [ ] **Email for everyone on the live site:** custom SMTP isn't set up yet, so only members of the owner's
-  Supabase organisation receive sign-up codes ([how to set it up](#setting-up-email-once-per-supabase-project))
+- [x] **Email for everyone on the live site:** sign-up and reset codes go out through a Gmail account over
+  custom SMTP, to any address (Gmail allows about 500 a day; [how it's set up](#setting-up-email-once-per-supabase-project))
+- [x] **CI:** lint, tests, build, the secret scan and an Edge Function type check on every push and pull request
 - [ ] **Version 2: spoken GDs.** Every character already has a voice profile in `src/features/gd/characters.ts`
 
 ## Daily limits
