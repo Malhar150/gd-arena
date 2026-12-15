@@ -717,8 +717,12 @@ Not yet. Spoken GDs are planned for version 2, and every character already has a
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
+| `deno check gd-director/index.ts gd-judge/index.ts llm-health/index.ts` (in `supabase/functions/`) | Type-check the Edge Functions, which the app's build never sees |
 | `node --env-file=.env.local scripts/check-deploy.mjs you@x.com pass [site URL]` | Check a deployed copy from the outside: auth settings, tables, the three functions, the Gemini key and the website ([step 7](#7-check-it-works)) |
 | `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs, messages or scorecards, and that nobody can dodge the daily limit from the browser. Starts one GD as user A and makes one Gemini call |
+
+GitHub Actions runs `npm run verify` and the Deno check on every push to `main` and every pull request
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It needs no secrets and never calls Gemini.
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -740,6 +744,7 @@ supabase/
   templates/           auth email templates to paste into the dashboard
   migrations/          SQL migrations, applied in order
 scripts/               build, deployment and security checks
+.github/workflows/     CI: the same checks on every push and pull request
 docs/readme/           the screenshots and GIF in this README
 ```
 

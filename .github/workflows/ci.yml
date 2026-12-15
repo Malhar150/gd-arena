@@ -1,0 +1,45 @@
+# Runs on every push to main and every pull request, so a broken build or a failing test shows up as a red
+# cross on GitHub before anyone has to notice it on the live site. Needs no secrets: the build does not read
+# the Supabase keys (the app only checks for them when it starts in a browser), and nothing calls Gemini.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Lint, test, build, secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Lint, unit tests, type check and build, then fail if a secret key ended up in dist/.
+      - run: npm run verify
+
+  edge-functions:
+    name: Type-check Edge Functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      # The Edge Functions run on Deno, not Node, so the app's TypeScript build never checks them.
+      - run: deno check gd-director/index.ts gd-judge/index.ts llm-health/index.ts
+        working-directory: supabase/functions
