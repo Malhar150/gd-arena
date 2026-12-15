@@ -20,6 +20,8 @@ export interface GenerateOptions {
   thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high'
   /** Use a different model for this call only (default: MODEL). */
   model?: string
+  /** Give up after this long, retries included (default: DEFAULT_TIMEOUT_MS). */
+  timeoutMs?: number
 }
 
 export interface Usage {
@@ -30,6 +32,7 @@ export interface Usage {
 
 export type GenerateResult =
   | { ok: true; text: string; usage: Usage }
+  // Gemini is rate limiting us, is overloaded, or did not answer in time: try again shortly.
   | { ok: false; kind: 'rate_limited'; retryAfterMs: number; message: string }
   | { ok: false; kind: 'error'; status: number; message: string }
 
@@ -45,6 +48,14 @@ export const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite'
 /** Retries for a rate-limited call within one request, and the longest single wait we accept. */
 const MAX_RETRIES = 2
 const MAX_WAIT_MS = 8_000
+
+/**
+ * How long one generate() call may take, retries included. Flash-Lite normally answers in 1-3 seconds,
+ * but an overloaded Gemini once kept a request open for 108 seconds. Past this limit the call reports
+ * rate_limited, so the GD room shows "The panel is thinking…" and asks again a few seconds later.
+ */
+const DEFAULT_TIMEOUT_MS = 20_000
+const RETRY_AFTER_TIMEOUT_MS = 3_000
 
 function apiKey(): string {
   const key = Deno.env.get('GEMINI_API_KEY')
@@ -65,15 +76,34 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
     },
   }
 
+  const key = apiKey()
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const deadline = Date.now() + timeoutMs
+
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${API_BASE}/models/${opts.model ?? MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
-      body: JSON.stringify(body),
-    })
+    // The time limit covers reading the reply too: Gemini can send the headers and then stall.
+    const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()))
+    let res: Response
+    let raw: string
+    try {
+      res = await fetch(`${API_BASE}/models/${opts.model ?? MODEL}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(body),
+        signal,
+      })
+      raw = await res.text()
+    } catch (error) {
+      if (signal.aborted) {
+        console.warn(`Gemini did not answer within ${timeoutMs} ms (attempt ${attempt + 1})`)
+        return { ok: false, kind: 'rate_limited', retryAfterMs: RETRY_AFTER_TIMEOUT_MS, message: 'The model took too long to answer.' }
+      }
+      const reason = error instanceof Error ? error.message : String(error)
+      return { ok: false, kind: 'error', status: 502, message: `Could not reach Gemini: ${reason}` }
+    }
 
     if (res.ok) {
-      const data = await res.json()
+      const data = JSON.parse(raw)
       const candidate = data?.candidates?.[0]
       const parts: { text?: string; thought?: boolean }[] = candidate?.content?.parts ?? []
       const text = parts
@@ -92,15 +122,15 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
       return { ok: true, text, usage }
     }
 
-    const errorText = await res.text()
     const isRateLimit = res.status === 429 || res.status === 503
     if (!isRateLimit) {
-      return { ok: false, kind: 'error', status: res.status, message: errorText.slice(0, 500) }
+      return { ok: false, kind: 'error', status: res.status, message: raw.slice(0, 500) }
     }
 
-    const waitMs = retryDelayMs(res, errorText, attempt)
+    const waitMs = retryDelayMs(res, raw, attempt)
     console.warn(`Gemini HTTP ${res.status} on attempt ${attempt + 1}, suggested wait ${waitMs} ms`)
-    if (attempt >= MAX_RETRIES || waitMs > MAX_WAIT_MS) {
+    const outOfTime = Date.now() + waitMs >= deadline
+    if (attempt >= MAX_RETRIES || waitMs > MAX_WAIT_MS || outOfTime) {
       return { ok: false, kind: 'rate_limited', retryAfterMs: waitMs, message: 'The model is rate limited right now.' }
     }
     await new Promise(resolve => setTimeout(resolve, waitMs))
@@ -118,7 +148,10 @@ function retryDelayMs(res: Response, errorText: string, attempt: number): number
 
 /** Names of the Gemini models this key can generate text with (used by the health check). */
 export async function listModels(): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/models?pageSize=200`, { headers: { 'x-goog-api-key': apiKey() } })
+  const res = await fetch(`${API_BASE}/models?pageSize=200`, {
+    headers: { 'x-goog-api-key': apiKey() },
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+  })
   if (!res.ok) throw new Error(`listModels failed with HTTP ${res.status}`)
   const data = await res.json()
   return (data?.models ?? [])

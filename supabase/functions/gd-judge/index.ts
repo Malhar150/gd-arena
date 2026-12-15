@@ -116,6 +116,8 @@ Deno.serve(async req => {
       json: true,
       jsonSchema: judgementSchema(brief),
       model: JUDGE_MODEL,
+      // Nobody is mid-conversation on the results page, and GEMINI_JUDGE_MODEL may be a slower model.
+      timeoutMs: 60_000,
     })
 
     if (!result.ok && result.kind === 'rate_limited') {

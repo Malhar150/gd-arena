@@ -515,7 +515,9 @@ stronger model is an option there); it falls back to `GEMINI_MODEL`.
 **Free-tier limits.** A 5-minute GD makes roughly 15-25 director calls; a 15-minute GD makes roughly 45-70.
 The scorecard adds one more call (about 3-5 seconds). When Gemini answers 429 (rate limited), `llm.ts` retries
 with backoff and the room shows "The panel is thinking…" until it recovers; the results page does the same
-while it waits for the judge.
+while it waits for the judge. An overloaded Gemini can also leave a request hanging (one took 108 seconds), so
+each call gives up after 20 seconds (60 for the scorecard) and is treated like a rate limit: the room asks again
+a few seconds later instead of freezing.
 
 </details>
 
@@ -677,8 +679,9 @@ phone doesn't log you in on your laptop. A 6-digit code works wherever you type 
 <details>
 <summary><b>The panel says "The panel is thinking…" for a long time. Is it broken?</b></summary>
 
-Gemini is rate limited or out of its daily free quota. The room keeps retrying on its own, with backoff. The
-quota resets at midnight Pacific time (12:30 pm or 1:30 pm in India, depending on US daylight saving).
+Gemini is rate limited, overloaded (each call gives up after 20 seconds) or out of its daily free quota. The room
+keeps retrying on its own, with backoff. The quota resets at midnight Pacific time (12:30 pm or 1:30 pm in India,
+depending on US daylight saving).
 
 </details>
 

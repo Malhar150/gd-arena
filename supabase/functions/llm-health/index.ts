@@ -34,6 +34,8 @@ Deno.serve(async req => {
     temperature: 0,
     thinkingLevel,
     model,
+    // The health check is also used to time slower models, which can take up to a minute.
+    timeoutMs: 60_000,
   })
   const generateMs = Date.now() - generateStarted
 
