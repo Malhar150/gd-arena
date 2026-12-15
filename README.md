@@ -24,7 +24,7 @@
 Placement GDs are hard to practise alone. You need five people who talk over each other, someone who drags
 the topic off course, and an evaluator who tells you the truth. GD Arena gives you all of them, any time:
 
-- **A panel with personalities.** One moderator, one bully, one numbers person, one quiet thinker and one who
+- **A panel with personalities.** One moderator, one bully, one analyst, one quiet thinker and one who
   wanders off-topic. They interrupt you, invite you in when you go quiet, and argue back.
 - **A scorecard that quotes you.** Your best and weakest lines word for word, the moment you should have spoken
   up (with a model answer), and three tips you can use in the next GD.
@@ -63,7 +63,7 @@ Like candidates on a real GD sheet, the panellists are known only by a letter.
 | :-: | :-: | --- | --- |
 | 🔵 | **A** | Moderator | Opens the GD, keeps time, and invites you in after 4 panel lines of silence |
 | 🔴 | **B** | The aggressive one | Strong opinions, goes after weak points, and is usually the one who cuts you off |
-| 🟢 | **C** | The data guy | Backs every point with rough, well-known numbers, and hedges rather than inventing precise ones |
+| 🟢 | **C** | The data guy | Breaks every point into parts and argues from causes, costs and real examples. Asks where your figures come from |
 | 🟣 | **D** | The quiet one | Rarely speaks. When she does, it is short and sharp |
 | 🟠 | **E** | The off-topic one | Friendly, but drifts into tangents. Practise pulling the group back on track |
 
@@ -539,6 +539,10 @@ A plain TypeScript class runs the clock and the pacing; rules the model must not
 - Rules the model cannot break are enforced in code (`supabase/functions/gd-director/turns.ts`):
   no speaker twice in a row, only cut-ins can interrupt, the moderator (A) invites a silent user after 4 panel lines,
   and in the conclusion round at most two panellists sum up before the user gets the last word.
+- **No made-up statistics.** Small models invent figures even when told not to ("roughly sixty percent of
+  freshers..."), and a student might repeat one in a real GD. `gd-director/stats.ts` drops any panel line with a
+  percentage, a share ("one in five", "a third of"), a big count ("2 crore") or a rupee amount, unless the
+  student or the topic gave that number first. The prompt asks for reasons and well-known examples instead.
 - Every line is saved to `gd_messages` as it appears, so a reload resumes the same GD.
 - On screen and in every prompt the panellists are letters (`SPEAKER_NAMES` in `_shared/gd-contract.ts`). In
   code and in `gd_messages.speaker` they keep the ids `ananya`, `vikram`, `arjun`, `meera` and `kabir`, so GDs

@@ -60,7 +60,7 @@ export const CHARACTERS: Record<AiSpeaker, Character> = {
     id: 'arjun',
     name: SPEAKER_NAMES.arjun,
     role: 'The data guy',
-    blurb: 'Backs every point with rough, well-known numbers, and never makes up precise ones.',
+    blurb: 'Breaks every point into parts and argues from causes, costs and real examples, never made-up numbers.',
     avatarClass: 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/40',
     nameClass: 'text-emerald-300',
     spotlight: 'rgba(16, 185, 129, 0.25)',

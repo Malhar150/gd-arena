@@ -1,9 +1,9 @@
 // gd-director: the hidden director of a live GD.
 //
 // The browser sends the recent transcript and the situation; one LLM call returns the next
-// 1-3 lines for the AI panel as JSON. The reply is validated and the GD rules are enforced in
-// code. If the model returns something unusable it is asked once more, and after that a neutral
-// moderator line is used so the discussion never stalls.
+// 1-3 lines for the AI panel as JSON. The reply is validated, lines with made-up statistics are
+// dropped, and the GD rules are enforced in code. If the model returns something unusable it is asked
+// once more, and after that a neutral moderator line is used so the discussion never stalls.
 
 import { signedInUserId } from '../_shared/auth.ts'
 import { chargeLlmRequest } from '../_shared/budget.ts'
@@ -11,6 +11,7 @@ import { AI_SPEAKERS, SPEAKER_NAMES, type DirectorResponse } from '../_shared/gd
 import { handlePreflight, json } from '../_shared/http.ts'
 import { generate } from '../_shared/llm.ts'
 import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
+import { dropMadeUpStats } from './stats.ts'
 import { applyDirectorRules, fallbackTurns, parseDirectorRequest, parseDirectorTurns } from './turns.ts'
 
 /** Tells Gemini the exact JSON shape, so it rarely returns anything else. */
@@ -73,8 +74,12 @@ Deno.serve(async req => {
 
     const turns = parseDirectorTurns(result.text)
     if (turns) {
-      const ruled = applyDirectorRules(turns, request)
-      if (ruled.length > 0 || request.reason === 'conclusions') {
+      // A line that states a statistic nobody in the room gave is dropped: a student might repeat it.
+      const { kept, dropped } = dropMadeUpStats(turns, request)
+      for (const turn of dropped) console.warn(`Dropped a made-up statistic from ${turn.speaker}: ${turn.message.slice(0, 200)}`)
+      const ruled = applyDirectorRules(kept, request)
+      // Conclusions may be empty, but not because every line was dropped: then ask again.
+      if (ruled.length > 0 || (request.reason === 'conclusions' && dropped.length === 0)) {
         return json({ status: 'ok', turns: ruled, source: 'llm' } satisfies DirectorResponse)
       }
     }
