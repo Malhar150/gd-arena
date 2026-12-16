@@ -50,7 +50,13 @@ export function friendlyAuthError(error: unknown): string {
     }
     case 'over_request_rate_limit':
       return 'Too many attempts. Please wait a minute and try again.'
+    case 'signup_limit_reached':
+      return 'Too many new accounts from your network in the last hour. Please try again later.'
     default:
+      // Supabase couldn't send an email (its email settings are broken or missing).
+      if (/error sending .*email/i.test(error.message)) {
+        return "We can't send emails right now, so this isn't available. Please try again later."
+      }
       return error.message
   }
 }

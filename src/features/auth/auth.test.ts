@@ -71,6 +71,15 @@ describe('friendlyAuthError', () => {
     expect(friendlyAuthError(apiError('email_address_not_authorized', 'Email address not authorized'))).not.toMatch(/authorized/)
   })
 
+  it('explains a failed email send without the raw Supabase message', () => {
+    const error = apiError('unexpected_failure', 'Error sending recovery email', 500)
+    expect(friendlyAuthError(error)).toMatch(/can't send emails right now/)
+  })
+
+  it('explains the hourly sign-up limit', () => {
+    expect(friendlyAuthError(apiError('signup_limit_reached', 'Too many', 429))).toMatch(/last hour/)
+  })
+
   it('handles reusing the old password', () => {
     expect(friendlyAuthError(apiError('same_password'))).toMatch(/different from your old one/)
   })

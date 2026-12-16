@@ -105,8 +105,9 @@ sequenceDiagram
 flowchart LR
     UI["Browser<br/>React app on Vercel"]
     subgraph supabase["Supabase (Mumbai)"]
-        Auth["Auth<br/>6-digit email codes"]
+        Auth["Auth<br/>email and password"]
         subgraph edge["Edge Functions (Deno)"]
+            Sig["sign-up"]
             Dir["gd-director"]
             Jud["gd-judge"]
             Hea["llm-health"]
@@ -115,7 +116,8 @@ flowchart LR
     end
     Gem["Gemini API"]
 
-    UI -->|"sign in"| Auth
+    UI -->|"log in"| Auth
+    Sig -->|"new accounts"| Auth
     UI -->|"only your rows"| DB
     UI -->|"your login"| edge
     edge -->|"GEMINI_API_KEY"| Gem
@@ -134,11 +136,12 @@ flowchart LR
   invitations to speak, conclusions, and a saved transcript
 - [x] **Phase 3:** the scorecard: numbers measured in code, one LLM judgement, quotes, the missed chance, tips
 - [x] **Phase 4:** the dashboard (stats, score trend, focus area, every GD) and the public landing page
-- [x] **Accounts:** sign-up confirmed with an emailed code, forgot password, change password
+- [x] **Accounts:** sign-up, log-in, change password. Sign-up skips the emailed code for now (next item)
 - [x] **Phase 5:** deployment guide, a script that checks a deployed copy, an auth check in every Edge Function
 - [x] **Daily GD limit:** 3 GDs in any 24 hours per account, enforced by the database
-- [ ] **Email for everyone on the live site:** custom SMTP isn't working yet, so only members of the owner's
-  Supabase organisation receive sign-up codes ([how to set it up](#setting-up-email-once-per-supabase-project))
+- [ ] **Email on the live site:** custom SMTP isn't working yet. Until it is, sign-up goes through the
+  `sign-up` function with no emailed code, and **Forgot password** can't send its code
+  ([why, and how to switch back](#sign-up-without-email-for-now))
 - [x] **CI:** lint, tests, build, the secret scan and an Edge Function type check on every push and pull request
 - [ ] **Version 2: spoken GDs.** Every character already has a voice profile in `src/features/gd/characters.ts`
 
@@ -294,8 +297,8 @@ without being redeployed.
 npx supabase functions deploy --use-api
 ```
 
-This deploys `gd-director`, `gd-judge` and `llm-health` to the linked project, with `_shared/` bundled into
-each one. Answer yes when it asks. `--use-api` bundles on Supabase's servers, so Docker isn't needed.
+This deploys `sign-up`, `gd-director`, `gd-judge` and `llm-health` to the linked project, with `_shared/`
+bundled into each one. Answer yes when it asks. `--use-api` bundles on Supabase's servers, so Docker isn't needed.
 
 > [!WARNING]
 > Never add `--no-verify-jwt`. Each function also checks the caller itself, but there's no reason to remove
@@ -349,8 +352,10 @@ Every line is PASS, WARN or FAIL, with the fix next to it. The script exits with
 
 Then try the parts a script can't, about 10 minutes:
 
-- [ ] Sign up with a second email address: the code arrives, and entering it logs you in.
+- [ ] Sign up with a second email address: you go straight to the dashboard. (With working email and
+  the original sign-up, the code arrives instead; see [Sign-up without email](#sign-up-without-email-for-now).)
 - [ ] **Forgot password?**: the code arrives, you set a new password, and the old one no longer works.
+  This needs working email.
 - [ ] Play a 5-minute GD on Easy: the scorecard appears, and the dashboard lists the GD and shows
   "2 of 3 GDs left".
 
@@ -406,6 +411,8 @@ To prove the two accounts can't see each other's data, run `scripts/check-rls.mj
 | `check-deploy`: "turns away logged-out callers" fails | An old version of the functions is deployed. Step 4 again |
 | `check-rls`: "User A can create a GD session" fails | User A has no GDs left today. Raise their `daily_gd_limit` ([how](#daily-limits)) |
 | Every request fails with "Failed to fetch" | The Supabase project is paused. Restore it from the dashboard |
+| "Too many new accounts from your network in the last hour" | The [sign-up limit](#sign-up-without-email-for-now). Wait an hour, or clear old rows: `delete from signup_attempts;` |
+| "We can't send emails right now" on Forgot password | Email isn't working yet ([why](#sign-up-without-email-for-now)). Reset the password in Supabase → Authentication → Users |
 | `functions deploy` asks for Docker | Add `--use-api` |
 | `db push` tries to reach a local database | Add `--remote` |
 
@@ -419,7 +426,8 @@ opened on your phone doesn't log you in on your laptop. A code works wherever yo
 
 | Flow | What happens | Supabase call |
 | --- | --- | --- |
-| Sign up | The account is created, then you enter the code from the "Confirm your email" email | `signUp`, then `verifyOtp({ type: 'email' })` |
+| Sign up (for now) | The `sign-up` function creates the account already confirmed, and you're logged in | `functions.invoke('sign-up')`, then `signInWithPassword` |
+| Sign up (with working email) | The account is created, then you enter the code from the "Confirm your email" email | `signUp`, then `verifyOtp({ type: 'email' })` |
 | Log in before confirming | The login page asks for the code instead, and can send a new one | `resend({ type: 'signup' })` |
 | Forgot password | Email address, then the code, then a new password. Other devices are logged out | `resetPasswordForEmail`, `verifyOtp({ type: 'recovery' })`, `updateUser` |
 | Change password | On the profile page, while logged in. Other devices are logged out | `updateUser`, `signOut({ scope: 'others' })` |
@@ -429,6 +437,28 @@ opened on your phone doesn't log you in on your laptop. A code works wherever yo
   find out who has signed up.
 - The emails contain no user-supplied text (not even your name), so nobody can sign up with a
   stranger's address and slip a link into the email Supabase sends them.
+
+### Sign-up without email (for now)
+
+Email isn't working on the live site yet (the Gmail SMTP settings in Supabase need a valid app password),
+and with "Confirm email" on, Supabase's own sign-up fails when it can't send the code. So sign-up goes
+through the `sign-up` Edge Function instead:
+
+1. The function checks the name, email and password itself.
+2. It takes a slot from an hourly limit: **5 sign-ups per network and 30 in total**, counted in the
+   `signup_attempts` table. The table stores an HMAC of the caller's IP address, never the address, and
+   rows are deleted after a day. The browser can't read or write it.
+3. It creates the account with the admin API, already confirmed, and the app logs in with the password.
+
+What this costs, until email works:
+
+- Nobody proves they own the email address they sign up with.
+- **Forgot password** can't send its code. The page says emails can't be sent; you can reset a user's
+  password yourself in Supabase → Authentication → Users.
+
+**Switching back** once email works (the steps in [Setting up email](#setting-up-email-once-per-supabase-project)
+are done and a test sign-up code arrives): change `signUp()` in `src/features/auth/authApi.ts` back to
+`supabase.auth.signUp` (it's in the git history), then delete the `sign-up` function in Supabase.
 
 ### Setting up email (once per Supabase project)
 
@@ -475,18 +505,20 @@ Each part has a one-line summary; open it for the details.
 
 ### Edge Functions and the Gemini key
 
-Three functions, each refusing anyone who isn't signed in, and one shared file that talks to Gemini.
+Four functions and one shared file that talks to Gemini. The three that use Gemini refuse anyone who
+isn't signed in; `sign-up` is for people who aren't, so it has an hourly limit instead.
 
 <details>
 <summary>Read more</summary>
 
 | Function | What it does |
 | --- | --- |
+| `sign-up` | Creates a confirmed account without an emailed code ([why](#sign-up-without-email-for-now)). No Gemini |
 | `gd-director` | Picks who speaks next and writes their lines (one Gemini call per batch of 1-3 lines) |
 | `gd-judge` | Scores a finished GD and saves the scorecard (one Gemini call per GD) |
 | `llm-health` | Diagnostic: is the key set, and does one tiny call work? |
 
-All three only work for a signed-in user, and they check it themselves (`_shared/auth.ts`).
+The three Gemini functions only work for a signed-in user, and they check it themselves (`_shared/auth.ts`).
 
 **Why `verify_jwt` is not enough.** It is on for every function, but the Supabase gateway also accepts the
 project's publishable key, which ships in every visitor's browser, and passes the call through as the
@@ -718,8 +750,8 @@ Not yet. Spoken GDs are planned for version 2, and every character already has a
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run check:bundle` | Fail if any secret key ended up in `dist/` |
 | `npm run verify` | Lint, tests, build and secret check in one go |
-| `deno check --node-modules-dir=none --no-lock gd-director/index.ts gd-judge/index.ts llm-health/index.ts` (in `supabase/functions/`) | Type-check the Edge Functions, which the app's build never sees |
-| `node --env-file=.env.local scripts/check-deploy.mjs you@x.com pass [site URL]` | Check a deployed copy from the outside: auth settings, tables, the three functions, the Gemini key and the website ([step 7](#7-check-it-works)) |
+| `deno check --node-modules-dir=none --no-lock gd-director/index.ts gd-judge/index.ts llm-health/index.ts sign-up/index.ts` (in `supabase/functions/`) | Type-check the Edge Functions, which the app's build never sees |
+| `node --env-file=.env.local scripts/check-deploy.mjs you@x.com pass [site URL]` | Check a deployed copy from the outside: auth settings, tables, the functions, the Gemini key and the website ([step 7](#7-check-it-works)) |
 | `node --env-file=.env.local scripts/check-rls.mjs a@x.com passA b@x.com passB` | Prove user B cannot read or change user A's profile, GDs, messages or scorecards, and that nobody can dodge the daily limit from the browser. Starts one GD as user A and makes one Gemini call |
 
 GitHub Actions runs `npm run verify` and the Deno check on every push to `main` and every pull request
@@ -759,8 +791,10 @@ docs/readme/           the screenshots and GIF in this README
 - A GD can only receive new messages while it is live, and users can only change a session's
   status and end time (column-level grants), never its score.
 - Scorecards are read-only for users. Only `gd-judge` writes them, and only for the caller's own ended GD.
-- Every Edge Function checks for a signed-in user itself (`_shared/auth.ts`), because the gateway's
-  `verify_jwt` also lets through logged-out calls that carry the public key.
+- Every Edge Function that calls Gemini checks for a signed-in user itself (`_shared/auth.ts`), because
+  the gateway's `verify_jwt` also lets through logged-out calls that carry the public key.
+- `sign-up` is open to logged-out visitors by design, so it checks its input and allows 5 sign-ups per
+  network and 30 in total per hour. It stores only an HMAC of the caller's IP, never the address.
 - The daily GD limit is enforced by the database, with the server's clock, and users can't change their own
   limit. The request counts behind the budget aren't readable or writable from the browser at all.
 - The SMTP app password lives only in Supabase's SMTP settings, never in this repository or the browser.

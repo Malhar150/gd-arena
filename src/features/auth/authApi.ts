@@ -1,3 +1,4 @@
+import { AuthApiError } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
 
 export interface SignUpInput {
@@ -12,36 +13,42 @@ export interface SignInInput {
 }
 
 /**
- * Create an account. The display name is stored in the user's metadata, and a
- * database trigger copies it into the `profiles` table.
- *
  * Returns what happened:
- * - 'signed-in': account created and logged in ("Confirm email" is off)
- * - 'check-email': account created, an email with a confirmation code was sent
- * - 'already-registered': this email already has an account, no email was sent
+ * - 'signed-in': account created and logged in
+ * - 'already-registered': this email already has an account
  */
-export type SignUpResult = 'signed-in' | 'check-email' | 'already-registered'
+export type SignUpResult = 'signed-in' | 'already-registered'
 
+/**
+ * Create an account and log in. The sign-up Edge Function creates the account already confirmed,
+ * because the live site can't send confirmation emails yet (see "Setting up email" in the README).
+ * The display name goes into the user's metadata, and a database trigger copies it into `profiles`.
+ */
 export async function signUp({ name, email, password }: SignUpInput): Promise<SignUpResult> {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { display_name: name.trim() },
-      // Only used if the email template still has Supabase's default link instead of the code.
-      emailRedirectTo: `${window.location.origin}/app`,
-    },
-  })
-  if (error) throw error
+  const { error } = await supabase.functions.invoke('sign-up', { body: { name: name.trim(), email, password } })
+  if (error) {
+    const { message, status, code } = await signUpError(error)
+    if (code === 'email_exists') return 'already-registered'
+    // An AuthApiError, so friendlyAuthError() explains it like any other Supabase auth error.
+    throw new AuthApiError(message, status, code)
+  }
 
-  if (data.session) return 'signed-in'
+  await signIn({ email, password })
+  return 'signed-in'
+}
 
-  // With "Confirm email" on, Supabase hides whether an email is already taken:
-  // a repeat sign-up "succeeds" with a placeholder user that has no identities,
-  // and no email is sent. Detect that so we don't tell people to wait for one.
-  if (data.user?.identities?.length === 0) return 'already-registered'
-
-  return 'check-email'
+/** The sign-up function answers errors with {"error": "...", "code": "..."}. */
+async function signUpError(error: unknown): Promise<{ message: string; status: number; code: string | undefined }> {
+  const context = (error as { context?: unknown }).context
+  if (context instanceof Response) {
+    const body = await context.json().catch(() => null)
+    if (typeof body?.error === 'string') {
+      return { message: body.error, status: context.status, code: typeof body.code === 'string' ? body.code : undefined }
+    }
+    return { message: 'Could not create your account. Please try again.', status: context.status, code: undefined }
+  }
+  // No response at all: offline, or the request was blocked.
+  return { message: 'Could not reach the server. Please check your connection and try again.', status: 0, code: undefined }
 }
 
 export async function signIn({ email, password }: SignInInput) {

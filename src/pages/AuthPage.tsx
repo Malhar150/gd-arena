@@ -29,14 +29,18 @@ const copy: Record<Mode, { title: string; subtitle: string; submit: string; busy
 /** An account waiting for the code from its confirmation email. */
 interface PendingConfirmation {
   email: string
-  /** 'signed-up': we just emailed the code. 'unconfirmed': they tried to log in before confirming. */
+  /**
+   * 'signed-up': we just emailed the code (not used while sign-up skips email).
+   * 'unconfirmed': they tried to log in before confirming.
+   */
   reason: 'signed-up' | 'unconfirmed'
 }
 
 /**
- * Login and sign-up share one form. New accounts confirm their email with a code
- * before they can log in. After a successful sign-in, <GuestOnly> notices the new
- * session and redirects to the app, so no navigate() is needed here.
+ * Login and sign-up share one form. New accounts are logged in straight away (see signUp).
+ * Older accounts that never confirmed their email are asked for the code from their sign-up
+ * email when they log in. After a successful sign-in, <GuestOnly> notices the new session and
+ * redirects to the app, so no navigate() is needed here.
  */
 export function AuthPage({ mode }: { mode: Mode }) {
   const [name, setName] = useState('')
@@ -69,7 +73,6 @@ export function AuthPage({ mode }: { mode: Mode }) {
     try {
       if (isSignup) {
         const result = await signUp({ name, email: cleanEmail, password })
-        if (result === 'check-email') setPending({ email: cleanEmail, reason: 'signed-up' })
         if (result === 'already-registered') setError('An account with this email already exists. Log in instead.')
         // 'signed-in': <GuestOnly> sees the new session and redirects to /app.
       } else {

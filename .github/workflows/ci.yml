@@ -44,5 +44,5 @@ jobs:
       # --node-modules-dir=none: download the exact npm versions the functions import, as Supabase does,
       # instead of looking for the app's node_modules (Deno would, because of the package.json at the root).
       # --no-lock: don't write a deno.lock file into the repo.
-      - run: deno check --node-modules-dir=none --no-lock gd-director/index.ts gd-judge/index.ts llm-health/index.ts
+      - run: deno check --node-modules-dir=none --no-lock gd-director/index.ts gd-judge/index.ts llm-health/index.ts sign-up/index.ts
         working-directory: supabase/functions

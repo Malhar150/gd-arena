@@ -34,5 +34,10 @@ export function userClient(req: Request): SupabaseClient {
 }
 
 export function adminClient(): SupabaseClient {
-  return createClient(env('SUPABASE_URL'), namedKey('SUPABASE_SECRET_KEYS'), serverOptions)
+  return createClient(env('SUPABASE_URL'), secretKey(), serverOptions)
+}
+
+/** The project's secret key. Never send it to the browser or put it in a response. */
+export function secretKey(): string {
+  return namedKey('SUPABASE_SECRET_KEYS')
 }

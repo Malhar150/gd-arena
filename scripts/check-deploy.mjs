@@ -1,4 +1,4 @@
-// Checks a deployed copy of GD Arena from the outside: auth settings, database tables, the three
+// Checks a deployed copy of GD Arena from the outside: auth settings, database tables, the
 // Edge Functions, the Gemini key and (optionally) the website itself. Takes about 10 seconds.
 // It changes nothing and makes one Gemini request (llm-health); every other check is free.
 //
@@ -90,6 +90,13 @@ async function checkFunctions(signedIn) {
     if (mine.status === 400) pass(`${name} is deployed and checks its input`)
     else fail(`${name} is deployed and checks its input`, `expected HTTP 400, got ${mine.status}`)
   }
+
+  // sign-up has to work for logged-out visitors, so it takes no login. An empty request is refused
+  // before any account is made or any sign-up slot is used.
+  const signUp = await invoke(loggedOut, 'sign-up', {})
+  if (signUp.status === 404) fail('sign-up is deployed', 'not found. Deploy the functions (README, step 4)')
+  else if (signUp.status === 400) pass('sign-up is deployed and checks its input')
+  else fail('sign-up is deployed and checks its input', `expected HTTP 400, got ${signUp.status}`)
 
   const health = await invoke(signedIn, 'llm-health', {})
   if (health.status === 404) return fail('llm-health is deployed', 'not found. Deploy the functions (README, step 4)')
