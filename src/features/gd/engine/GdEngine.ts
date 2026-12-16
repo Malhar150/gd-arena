@@ -2,8 +2,9 @@
 // one by one with a typing indicator, and runs the end-of-GD flow.
 //
 // It is plain TypeScript with no React in it. The room page subscribes to snapshots, and the
-// only ways in are sendUserMessage(), setUserTyping(), setAway() and endNow(). Version 2 (voice) can feed
-// recognised speech into sendUserMessage() without touching anything else.
+// only ways in are sendUserMessage(), setUserTyping(), setAway(), setPanelSpeaking() and endNow().
+// Voices sit outside the engine: the room reads each new line aloud and calls setPanelSpeaking()
+// so the next line waits for it. Recognised speech can go into sendUserMessage() like typed text.
 //
 // A tick runs every 250 ms and moves things forward. Keeping all timing in one place, driven by
 // an injectable clock, makes the flow easy to follow and to test.
@@ -23,6 +24,7 @@ import {
 import {
   CONCLUSION_TYPING_GRACE_MS,
   CONCLUSION_WINDOW_MS,
+  MAX_SPEAKING_MS,
   MIN_DIRECTOR_GAP_MS,
   MIN_TYPING_MS,
   PACE,
@@ -30,6 +32,7 @@ import {
   SCRIPT,
   USER_REPLY_DEBOUNCE_MS,
   WRAP_UP_AT_SECONDS,
+  spokenGapMs,
   staggerMs,
 } from './pacing'
 import type { ChatMessage, EndReason, GdEngineDeps, GdSettings, GdSnapshot, MessageFlags } from './types'
@@ -62,6 +65,11 @@ export class GdEngine {
   private queue: QueuedLine[] = []
   private typing: TypingLine | null = null
   private lastMessageAt = 0
+
+  // Voices: when the current panel line started being read aloud (null when nobody is speaking),
+  // and whether the newest line was read aloud, so the next speaker can come in quickly.
+  private speakingSince: number | null = null
+  private lastLineSpoken = false
 
   // Director requests. Bumping requestSeq makes any answer still on its way stale.
   private requestSeq = 0
@@ -223,6 +231,24 @@ export class GdEngine {
   }
 
   /**
+   * Voices: call with true when a panel line starts being read aloud, and with false once it has
+   * finished or been cut off. Nobody else starts while a line is being spoken, and the waits a line
+   * starts (the user's turn after an invitation, the conclusion countdown) count from when it has
+   * been heard rather than from when it appeared.
+   */
+  setPanelSpeaking(speaking: boolean): void {
+    if (speaking) {
+      this.speakingSince ??= this.now()
+      this.lastLineSpoken = true
+      return
+    }
+    if (this.speakingSince === null) return
+    this.finishSpeaking(this.now())
+    // Move on straight away rather than at the next tick, unless the engine has been stopped.
+    if (this.timer) this.tick()
+  }
+
+  /**
    * The "End GD" button: close now. Before time is up that ends the GD early; after time is up
    * the GD has run its full course, so skipping the conclusion still counts as finishing on time.
    */
@@ -238,6 +264,10 @@ export class GdEngine {
     const phase = this.snapshot.phase
     if (phase === 'ended') return
     const now = this.now()
+    if (this.speakingSince !== null && now - this.speakingSince > MAX_SPEAKING_MS) {
+      console.warn('The voice never finished its line; carrying on without it')
+      this.finishSpeaking(now)
+    }
     this.updateClock(now)
     // While the user is away only the clock moves (and a GD that is already closing may finish).
     const away = this.awaySince !== null
@@ -261,7 +291,8 @@ export class GdEngine {
         if (!this.conclusionsRequested) {
           this.conclusionsRequested = true
           this.callDirector('conclusions', now)
-        } else if (this.conclusionsDone || now - this.conclusionsStartedAt > PANEL_CONCLUSIONS_TIMEOUT_MS) {
+        } else if (this.speakingSince === null && (this.conclusionsDone || now - this.conclusionsStartedAt > PANEL_CONCLUSIONS_TIMEOUT_MS)) {
+          // The panel has concluded (and the last of them has finished speaking): the user's turn.
           this.inviteUserToConclude()
         }
         return
@@ -277,7 +308,9 @@ export class GdEngine {
 
       case 'ending':
         this.advanceLines(now)
-        if (!this.linesPending()) void this.finish()
+        // Finish once the closing line has been shown and, with voices on, heard. Waiting one more
+        // tick after it appears gives the voice a moment to start reading it.
+        if (!this.linesPending() && this.speakingSince === null && now - this.lastMessageAt >= TICK_MS) void this.finish()
         return
     }
   }
@@ -302,6 +335,9 @@ export class GdEngine {
   }
 
   private advanceLines(now: number): void {
+    // Nobody starts while a line is still being read aloud.
+    if (this.speakingSince !== null) return
+
     if (this.typing) {
       if (now >= this.typing.showAt && !this.isHolding(now)) {
         const { speaker, message, flags } = this.typing
@@ -314,8 +350,15 @@ export class GdEngine {
     const next = this.queue[0]
     if (!next || this.isHolding(now)) return
     this.queue.shift()
-    const gap = next.flags.source === 'script' ? 1_500 : staggerMs(next.message, this.settings.difficulty, this.random)
-    this.typing = { ...next, showAt: Math.max(this.lastMessageAt + gap, now + MIN_TYPING_MS) }
+    let showAt: number
+    if (this.lastLineSpoken) {
+      // Everyone has just heard the last line (and the voice has finished), so jump in quickly.
+      showAt = now + spokenGapMs(this.settings.difficulty, this.random)
+    } else {
+      const gap = next.flags.source === 'script' ? 1_500 : staggerMs(next.message, this.settings.difficulty, this.random)
+      showAt = Math.max(this.lastMessageAt + gap, now + MIN_TYPING_MS)
+    }
+    this.typing = { ...next, showAt }
     this.update({ typingSpeaker: next.speaker })
   }
 
@@ -323,6 +366,8 @@ export class GdEngine {
     const now = this.now()
     const message: ChatMessage = { id: crypto.randomUUID(), at: now, ...line }
     this.lastMessageAt = now
+    // Set again by setPanelSpeaking(true) if the voice reads this line aloud.
+    this.lastLineSpoken = false
 
     const patch: Partial<GdSnapshot> = { messages: [...this.snapshot.messages, message], typingSpeaker: null }
 
@@ -513,6 +558,17 @@ export class GdEngine {
 
   // ---- Helpers ----------------------------------------------------------------------------
 
+  /** The voice has finished a line: waits that started with that line now begin. */
+  private finishSpeaking(now: number): void {
+    const since = this.speakingSince
+    if (since === null) return
+    this.speakingSince = null
+    const spokeFor = Math.min(now - since, MAX_SPEAKING_MS)
+    if (this.holdUntil > since) this.holdUntil += spokeFor
+    if (this.conclusionDeadline !== null) this.conclusionDeadline += spokeFor
+    if (this.snapshot.phase === 'conclusions') this.conclusionsStartedAt += spokeFor
+  }
+
   private save(message: ChatMessage): void {
     this.saveChain = this.saveChain
       .then(() => this.deps.saveMessage(message))
@@ -530,7 +586,9 @@ export class GdEngine {
   private updateClock(now: number): void {
     const secondsLeft = this.secondsLeftAt(now)
     const deadline = this.conclusionDeadline
-    const conclusionSecondsLeft = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
+    // The conclusion countdown stands still while the invitation is being read aloud.
+    const countFrom = this.speakingSince ?? now
+    const conclusionSecondsLeft = deadline === null ? null : Math.max(0, Math.ceil((deadline - countFrom) / 1000))
     if (secondsLeft !== this.snapshot.secondsLeft || conclusionSecondsLeft !== this.snapshot.conclusionSecondsLeft) {
       this.update({ secondsLeft, conclusionSecondsLeft })
     }

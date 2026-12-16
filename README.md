@@ -26,6 +26,8 @@ the topic off course, and an evaluator who tells you the truth. GD Arena gives y
 
 - **A panel with personalities.** One moderator, one bully, one analyst, one quiet thinker and one who
   wanders off-topic. They interrupt you, invite you in when you go quiet, and argue back.
+- **A panel you can hear.** Each panellist reads their lines aloud in their own voice (Indian English where
+  your browser has it), and they wait for each other to finish. Mute them any time.
 - **A scorecard that quotes you.** Your best and weakest lines word for word, the moment you should have spoken
   up (with a model answer), and three tips you can use in the next GD.
 - **Progress over time.** A dashboard with your score trend and the one skill to work on next.
@@ -143,7 +145,9 @@ flowchart LR
   `sign-up` function with no emailed code, and **Forgot password** can't send its code
   ([why, and how to switch back](#sign-up-without-email-for-now))
 - [x] **CI:** lint, tests, build, the secret scan and an Edge Function type check on every push and pull request
-- [ ] **Version 2: spoken GDs.** Every character already has a voice profile in `src/features/gd/characters.ts`
+- [x] **Voices, step 1:** the panel reads its lines aloud, each in their own voice, and nobody talks over
+  anyone ([how](#voices))
+- [ ] **Voices, step 2:** say your points out loud instead of typing them
 
 ## Daily limits
 
@@ -358,6 +362,8 @@ Then try the parts a script can't, about 10 minutes:
   This needs working email.
 - [ ] Play a 5-minute GD on Easy: the scorecard appears, and the dashboard lists the GD and shows
   "2 of 3 GDs left".
+- [ ] With sound on, in Chrome or Edge: the panellists speak one at a time, the one speaking shows "speaking…",
+  sending a message stops them, and **Voices** in the top bar mutes them.
 
 To prove the two accounts can't see each other's data, run `scripts/check-rls.mjs` (see [Scripts](#scripts)).
 
@@ -565,6 +571,9 @@ A plain TypeScript class runs the clock and the pacing; rules the model must not
   the transcript and the pacing rules. The room page subscribes to it with `useSyncExternalStore`.
 - The director returns a short batch of lines; the engine plays them 1.5-4 seconds apart with a typing
   indicator. When the user speaks, unplayed lines are dropped and the panel reacts to the new message.
+- With [voices](#voices) on, the room calls `setPanelSpeaking()` while a line is read aloud. The next line waits
+  for it and then comes in after about a second, and waits that a line starts (your turn after an invitation,
+  the conclusion countdown) count from when it has been heard, not from when it appeared.
 - After inviting you, the panel waits 12 / 7 / 5 seconds (Easy / Medium / Hard) before moving on, and
   longer while you are typing.
 - **The panel waits while the tab is hidden.** Browsers wake background tabs only about once a minute, which
@@ -582,6 +591,40 @@ A plain TypeScript class runs the clock and the pacing; rules the model must not
 - On screen and in every prompt the panellists are letters (`SPEAKER_NAMES` in `_shared/gd-contract.ts`). In
   code and in `gd_messages.speaker` they keep the ids `ananya`, `vikram`, `arjun`, `meera` and `kabir`, so GDs
   saved before the switch still open. The director's reply names a letter, and `turns.ts` maps it back to the id.
+
+</details>
+
+### Voices
+
+The panel speaks with the voices built into your browser: no API key, no extra service, ₹0.
+
+<details>
+<summary>Read more</summary>
+
+- **Where the voices come from.** `speechSynthesis`, part of the Web Speech API that every major browser has.
+  `src/features/gd/voice/voices.ts` gives each panellist a voice: the right gender first (from well-known
+  voice names), then a voice nobody else has, then Indian English (`en-IN`). Pitch and speed come from each
+  character's `voiceProfile` in `characters.ts`, so two panellists who share a voice still sound different.
+- **Best in Chrome and Edge.** Edge on Windows has natural Indian English voices. Safari works too. Some
+  browsers, such as Firefox on Linux, may have no voices at all: the room then says so and the GD runs as text.
+- **Nobody talks over anyone.** `PanelVoice.ts` reads one line at a time and tells the engine when it starts
+  and stops. Long lines are read in short pieces, because Chrome cuts some voices off after about 15 seconds.
+  If a voice never reports that it finished, the panel moves on anyway.
+- **You can cut in.** Sending a message stops whoever is speaking, as in a real GD. **End GD** does too, and
+  the moderator's closing line is heard before the results open.
+- **Browsers block sound until you click.** Entering the room from the setup page counts as a click. If you
+  open a GD in a new tab or after a restart, the room shows **Turn on voices** until you click or type.
+- **Mute** with **Voices** in the top bar. The choice is remembered on that device.
+- **Privacy.** Online voices (Chrome's "Google" voices, Edge's voices with "Online" in the name) are made on
+  Google's or Microsoft's servers, so the panel's lines, which can include your name or repeat your points, go
+  there to be spoken. Voices without those words work offline. Muting keeps everything on your device.
+
+| File | What it does |
+| --- | --- |
+| `src/features/gd/voice/voices.ts` | Picks a voice for each panellist; splits a line into pieces |
+| `src/features/gd/voice/PanelVoice.ts` | Reads lines aloud and reports start and end; handles blocked or missing voices |
+| `src/features/gd/voice/browserSpeech.ts` | The only file that touches the browser's `speechSynthesis` |
+| `src/features/gd/voice/usePanelVoice.ts` | Connects it to the room: new lines, mute, cutting in, "End GD" |
 
 </details>
 
@@ -736,7 +779,8 @@ Yes. Rewrite `supabase/functions/_shared/llm.ts`; nothing else talks to the prov
 <details>
 <summary><b>Can I speak instead of typing?</b></summary>
 
-Not yet. Spoken GDs are planned for version 2, and every character already has a voice profile.
+Not yet. The panel already speaks its lines aloud ([Voices](#voices)); saying your own points out loud is the
+next step. Until then you type.
 
 </details>
 
@@ -798,3 +842,5 @@ docs/readme/           the screenshots and GIF in this README
 - The daily GD limit is enforced by the database, with the server's clock, and users can't change their own
   limit. The request counts behind the budget aren't readable or writable from the browser at all.
 - The SMTP app password lives only in Supabase's SMTP settings, never in this repository or the browser.
+- Panel voices come from the browser. Online voices send the panel's lines to Google or Microsoft to be
+  spoken ([details](#voices)); muting keeps them on the device.

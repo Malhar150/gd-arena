@@ -23,6 +23,9 @@ const DIFFICULTY_HINTS: Record<Difficulty, string> = {
 
 const MIN_TOPIC_LENGTH = 3
 
+/** The browser can read the panel's lines aloud (see features/gd/voice). */
+const CAN_SPEAK = typeof window !== 'undefined' && 'speechSynthesis' in window
+
 function Segmented<T extends string | number>({
   label,
   options,
@@ -251,6 +254,9 @@ export function GdSetupPage() {
             </button>
           </div>
           <GdAllowanceNote state={allowance} now={now} onRetry={reloadAllowance} compact={canStart} className="mt-3" />
+          {CAN_SPEAK && (
+            <p className="mt-2 text-xs text-zinc-500">The panel speaks out loud, so headphones help. You can mute it in the room.</p>
+          )}
           {error && (
             <p role="alert" className="mt-2 text-sm text-red-300">
               {error}

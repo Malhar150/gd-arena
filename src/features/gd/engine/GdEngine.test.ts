@@ -49,6 +49,33 @@ function setup(options: { difficulty?: GdSettings['difficulty']; respond?: (r: D
 
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
+/**
+ * Stands in for the room's voice: reads every new panel line aloud for `ms`, and stops when the
+ * user speaks or the GD is closing. Like the room, it reacts after the engine has finished what it
+ * was doing, not in the middle of it.
+ */
+function readAloud(engine: GdEngine, ms: number) {
+  let seen = engine.getSnapshot().messages.length
+  let phase = engine.getSnapshot().phase
+  let line = 0
+  engine.subscribe(() => {
+    const snapshot = engine.getSnapshot()
+    const closing = snapshot.phase === 'ending' && phase !== 'ending'
+    phase = snapshot.phase
+    if (snapshot.messages.length === seen && !closing) return
+    const latest = snapshot.messages.length > seen ? snapshot.messages.at(-1) : undefined
+    seen = snapshot.messages.length
+    const id = ++line
+    queueMicrotask(() => {
+      if (!latest || latest.speaker === 'user') return engine.setPanelSpeaking(false)
+      engine.setPanelSpeaking(true)
+      setTimeout(() => {
+        if (id === line) engine.setPanelSpeaking(false)
+      }, ms)
+    })
+  })
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(START)
@@ -279,5 +306,96 @@ describe('GdEngine', () => {
     expect(ended).toEqual(['user_ended'])
     expect(speakers().at(-1)).toBe('ananya')
     expect(engine.sendUserMessage('too late')).toBe(false)
+  })
+  describe('with voices on', () => {
+    it('the next panellist waits until the line has been read aloud, then comes in quickly', async () => {
+      const { engine } = setup()
+      readAloud(engine, 6_000)
+      engine.start()
+      await advance(60_000)
+
+      const messages = engine.getSnapshot().messages
+      expect(messages.length).toBeGreaterThanOrEqual(4)
+      for (let i = 2; i < 4; i++) {
+        const gap = messages[i].at - messages[i - 1].at
+        expect(gap).toBeGreaterThanOrEqual(6_000)
+        expect(gap).toBeLessThanOrEqual(6_000 + 1_500)
+      }
+      engine.stop()
+    })
+
+    it('the wait for the user after the opening starts once the opening has been heard', async () => {
+      const { engine, requests } = setup()
+      readAloud(engine, 6_000)
+      engine.start()
+      await advance(14_000) // opening shown at 1.5 s, heard by 7.5 s, then 8 s for the user
+      expect(requests).toHaveLength(0)
+
+      await advance(3_000)
+      expect(requests.map(r => r.reason)).toEqual(['open_floor'])
+      engine.stop()
+    })
+
+    it('a message from the user cuts the speaking panellist off', async () => {
+      const { engine, requests, speakers } = setup()
+      readAloud(engine, 30_000)
+      engine.start()
+      await advance(5_000) // the opening is still being read aloud
+      expect(engine.sendUserMessage('Hybrid is the answer.')).toBe(true)
+
+      await advance(4_000)
+      expect(requests.at(-1)?.reason).toBe('user_spoke')
+      expect(speakers()).toEqual(['ananya', 'user', 'vikram'])
+      engine.stop()
+    })
+
+    it('the conclusion countdown starts once the invitation has been heard', async () => {
+      const { engine, ended } = setup()
+      readAloud(engine, 3_000)
+      engine.start()
+      await advance(5 * 60_000)
+      for (let i = 0; i < 400 && engine.getSnapshot().conclusionSecondsLeft === null; i++) await advance(250)
+      expect(engine.getSnapshot().phase).toBe('user_conclusion')
+      expect(engine.getSnapshot().conclusionSecondsLeft).toBe(60)
+
+      await advance(2_500)
+      expect(engine.getSnapshot().conclusionSecondsLeft).toBe(60) // still being read aloud
+
+      await advance(60_000)
+      expect(engine.getSnapshot().phase).toBe('user_conclusion') // a minute from when it was heard
+      await advance(8_000)
+      expect(ended).toEqual(['time_up'])
+    })
+
+    it('waits for the closing line to be heard before ending', async () => {
+      const { engine, ended } = setup()
+      readAloud(engine, 4_000)
+      engine.start()
+      await advance(20_000)
+      engine.endNow()
+
+      await advance(4_000)
+      expect(engine.getSnapshot().phase).toBe('ending')
+      await advance(3_000)
+      expect(engine.getSnapshot().phase).toBe('ended')
+      expect(ended).toEqual(['user_ended'])
+    })
+
+    it('carries on if the voice never says it has finished', async () => {
+      const { engine, speakers } = setup()
+      let started = false
+      engine.subscribe(() => {
+        if (started || engine.getSnapshot().messages.length !== 1) return
+        started = true
+        queueMicrotask(() => engine.setPanelSpeaking(true)) // ...and never false
+      })
+      engine.start()
+      await advance(80_000)
+      expect(speakers()).toEqual(['ananya'])
+
+      await advance(30_000)
+      expect(speakers()).toContain('vikram')
+      engine.stop()
+    })
   })
 })

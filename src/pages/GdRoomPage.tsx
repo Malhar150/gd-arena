@@ -8,11 +8,13 @@ import { Composer } from '../features/gd/components/Composer'
 import { GdTimer } from '../features/gd/components/GdTimer'
 import { ParticipantList } from '../features/gd/components/ParticipantList'
 import { Transcript } from '../features/gd/components/Transcript'
+import { VoiceToggle } from '../features/gd/components/VoiceToggle'
 import { GdEngine } from '../features/gd/engine/GdEngine'
 import type { ChatMessage, GdSnapshot } from '../features/gd/engine/types'
 import { DIFFICULTY_LABELS, formatClock } from '../features/gd/format'
 import { callDirector, endSession, fetchMessages, fetchSession, saveMessage, type GdSession } from '../features/gd/gdApi'
 import { useGdSnapshot } from '../features/gd/useGdEngine'
+import { usePanelVoice, type PanelVoiceControls } from '../features/gd/voice/usePanelVoice'
 import { useProfile } from '../features/profile/useProfile'
 
 /** A GD left open this long after its time ran out is closed instead of resumed. */
@@ -24,8 +26,22 @@ type LoadState =
   | { status: 'error' }
   | { status: 'ready'; session: GdSession; messages: ChatMessage[] }
 
-function StatusBar({ snapshot, onFinish }: { snapshot: GdSnapshot; onFinish: () => void }) {
+function StatusBar({ snapshot, voice, onFinish }: { snapshot: GdSnapshot; voice: PanelVoiceControls; onFinish: () => void }) {
   const notes: { tone: 'amber' | 'red' | 'violet' | 'zinc'; text: string; action?: { label: string; onClick: () => void } }[] = []
+  if (voice.problem === 'blocked') {
+    notes.push({
+      tone: 'violet',
+      text: 'Your browser is keeping the panel silent until you allow sound.',
+      action: { label: 'Turn on voices', onClick: voice.unlock },
+    })
+  }
+  if (voice.problem === 'unavailable') {
+    notes.push({
+      tone: 'zinc',
+      text: "The panel's voices aren't working in this browser, so this GD is text only. Chrome or Edge work best.",
+      action: { label: 'Hide', onClick: () => voice.setEnabled(false) },
+    })
+  }
   if (snapshot.panelThinking) notes.push({ tone: 'amber', text: 'The panel is thinking…' })
   if (snapshot.connectionProblem) notes.push({ tone: 'red', text: 'Having trouble reaching the panel. Retrying…' })
   if (snapshot.saveProblem) notes.push({ tone: 'red', text: 'Some messages could not be saved. Check your connection.' })
@@ -135,6 +151,8 @@ export function GdRoomPage() {
     }
   }, [engine])
   const snapshot = useGdSnapshot(engine)
+  // Reads each panel line aloud; the engine waits for it (see GdEngine.setPanelSpeaking).
+  const voice = usePanelVoice(engine, snapshot)
 
   // 3. Once everything is saved, show the results.
   const phase = snapshot?.phase
@@ -197,6 +215,7 @@ export function GdRoomPage() {
             </p>
           </div>
           <GdTimer secondsLeft={snapshot.secondsLeft} />
+          {voice.supported && <VoiceToggle on={voice.enabled} onChange={voice.setEnabled} />}
           <button type="button" onClick={requestEnd} disabled={closing} className={buttonClass('secondary', 'shrink-0', 'compact')}>
             {concluding ? 'Finish' : 'End GD'}
           </button>
@@ -205,12 +224,24 @@ export function GdRoomPage() {
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside className="border-b border-white/10 px-3 py-2 lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r lg:p-4">
-          <ParticipantList userName={userName} typingSpeaker={snapshot.typingSpeaker} counts={counts} />
+          <ParticipantList
+            userName={userName}
+            typingSpeaker={snapshot.typingSpeaker}
+            speakingSpeaker={voice.speaker}
+            voicesOn={voice.enabled}
+            counts={counts}
+          />
         </aside>
 
         <main className="flex min-h-0 flex-1 flex-col">
-          <StatusBar snapshot={snapshot} onFinish={() => engine.endNow()} />
-          <Transcript messages={snapshot.messages} userName={userName} typingSpeaker={snapshot.typingSpeaker} />
+          <StatusBar snapshot={snapshot} voice={voice} onFinish={() => engine.endNow()} />
+          <Transcript
+            messages={snapshot.messages}
+            userName={userName}
+            typingSpeaker={snapshot.typingSpeaker}
+            speakingMessageId={voice.speakingMessageId}
+            voicesOn={voice.enabled}
+          />
           <Composer
             disabled={closing || snapshot.messages.length === 0}
             placeholder={concluding ? 'Write your conclusion…' : 'Make your point… (Enter to send, Shift+Enter for a new line)'}

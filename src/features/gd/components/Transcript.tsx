@@ -13,6 +13,9 @@ interface TranscriptProps {
   followLatest?: boolean
   /** Messages the scorecard quotes, by message id, so they can be marked and scrolled to. */
   highlights?: ReadonlyMap<string, readonly Highlight[]>
+  /** With voices on: the line being read aloud, and "about to speak" instead of "typing". */
+  speakingMessageId?: string | null
+  voicesOn?: boolean
 }
 
 export type Highlight = 'best' | 'weakest' | 'missed'
@@ -38,10 +41,12 @@ function MessageRow({
   message,
   userName,
   highlights = [],
+  speaking = false,
 }: {
   message: ChatMessage
   userName: string
   highlights?: readonly Highlight[]
+  speaking?: boolean
 }) {
   const isUser = message.speaker === 'user'
   const name = speakerName(message.speaker, userName)
@@ -50,7 +55,7 @@ function MessageRow({
 
   return (
     <li id={messageElementId(message.id)} className={`flex scroll-mt-24 gap-3 ${isUser ? 'flex-row-reverse text-right' : ''}`}>
-      <Avatar speaker={message.speaker} size="sm" />
+      <Avatar speaker={message.speaker} size="sm" active={speaking} />
       <div className={`max-w-[85%] sm:max-w-[75%] ${isUser ? 'items-end' : ''} flex flex-col`}>
         <div className={`flex flex-wrap items-center gap-2 ${isUser ? 'justify-end' : ''}`}>
           <span className={`text-sm font-semibold ${nameClass}`}>{isUser ? 'You' : name}</span>
@@ -75,12 +80,13 @@ function MessageRow({
   )
 }
 
-function TypingIndicator({ speaker }: { speaker: AiSpeaker }) {
+function TypingIndicator({ speaker, voicesOn }: { speaker: AiSpeaker; voicesOn: boolean }) {
   return (
     <li className="flex items-center gap-3" aria-live="polite">
       <Avatar speaker={speaker} size="sm" active />
       <span className="text-sm text-zinc-400">
-        <span className={CHARACTERS[speaker].nameClass}>{CHARACTERS[speaker].name}</span> is typing
+        <span className={CHARACTERS[speaker].nameClass}>{CHARACTERS[speaker].name}</span>{' '}
+        {voicesOn ? 'is about to speak' : 'is typing'}
         <span className="ml-1 inline-flex gap-0.5 align-middle" aria-hidden="true">
           {[0, 150, 300].map(delay => (
             <span
@@ -96,7 +102,15 @@ function TypingIndicator({ speaker }: { speaker: AiSpeaker }) {
 }
 
 /** The chat log. Keeps itself scrolled to the newest line unless the user has scrolled up to read. */
-export function Transcript({ messages, userName, typingSpeaker = null, followLatest = true, highlights }: TranscriptProps) {
+export function Transcript({
+  messages,
+  userName,
+  typingSpeaker = null,
+  followLatest = true,
+  highlights,
+  speakingMessageId = null,
+  voicesOn = false,
+}: TranscriptProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(followLatest)
 
@@ -117,9 +131,15 @@ export function Transcript({ messages, userName, typingSpeaker = null, followLat
     >
       <ol aria-label="Discussion transcript" aria-live="polite" className="mx-auto flex max-w-3xl flex-col gap-5">
         {messages.map(message => (
-          <MessageRow key={message.id} message={message} userName={userName} highlights={highlights?.get(message.id)} />
+          <MessageRow
+            key={message.id}
+            message={message}
+            userName={userName}
+            highlights={highlights?.get(message.id)}
+            speaking={message.id === speakingMessageId}
+          />
         ))}
-        {typingSpeaker && <TypingIndicator speaker={typingSpeaker} />}
+        {typingSpeaker && <TypingIndicator speaker={typingSpeaker} voicesOn={voicesOn} />}
       </ol>
     </div>
   )

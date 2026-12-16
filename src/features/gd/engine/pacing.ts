@@ -47,6 +47,17 @@ export function staggerMs(message: string, difficulty: Difficulty, random: () =>
   return Math.round(Math.min(4_000, Math.max(1_500, gap)))
 }
 
+/**
+ * With voices on: the pause between one panellist finishing and the next one starting. People who
+ * have just heard a point answer quickly, so this is much shorter than the reading gap above.
+ */
+export function spokenGapMs(difficulty: Difficulty, random: () => number): number {
+  return Math.round((600 + random() * 700) * PACE[difficulty].staggerScale)
+}
+
+/** If the voice never says a line has finished, the panel carries on after this long anyway. */
+export const MAX_SPEAKING_MS = 90_000
+
 export const SCRIPT = {
   opening: (topic: string, minutes: number) =>
     `Good morning, everyone. Today's topic is "${topic}". We have ${minutes} minutes. The floor is open, anyone can initiate.`,

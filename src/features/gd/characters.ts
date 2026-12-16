@@ -4,8 +4,8 @@
 import { SPEAKER_NAMES, type AiSpeaker, type Speaker } from './contract'
 
 /**
- * Voice settings for version 2 (spoken GDs). Unused in the text version, but every
- * character already has one, so adding speech means reading these rather than redesigning.
+ * How a panellist sounds when their lines are read aloud (see features/gd/voice). The browser's
+ * voices are picked by language and gender; pitch and rate keep two people who share a voice apart.
  */
 export interface VoiceProfile {
   /** BCP 47 language tag for the speech voice. */
