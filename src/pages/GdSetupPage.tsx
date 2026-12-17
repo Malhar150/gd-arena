@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import SpotlightCard from '../components/reactbits/SpotlightCard'
 import { buttonClass } from '../components/ui/button'
@@ -11,6 +11,7 @@ import { isDailyLimitError } from '../features/gd/allowance'
 import { GdAllowanceNote } from '../features/gd/components/GdAllowanceNote'
 import { DIFFICULTY_LABELS } from '../features/gd/format'
 import { createSession } from '../features/gd/gdApi'
+import { MIN_TOPIC_LENGTH, readRetryChoice, type RetryChoice } from '../features/gd/retry'
 import { useGdAllowance } from '../features/gd/useGdAllowance'
 import { CATEGORY_LABELS, TOPICS, randomTopic, type TopicCategory } from '../features/gd/topics'
 import { useProfile } from '../features/profile/useProfile'
@@ -21,11 +22,25 @@ const DIFFICULTY_HINTS: Record<Difficulty, string> = {
   hard: 'Crowded and intense. Frequent cut-ins and strong pushback.',
 }
 
-const MIN_TOPIC_LENGTH = 3
-
 /** The browser can read the panel's lines aloud, and turn your speech into text (see features/gd/voice). */
 const CAN_SPEAK = typeof window !== 'undefined' && 'speechSynthesis' in window
 const CAN_LISTEN = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
+
+/**
+ * The form's starting values. "Try this topic again" on a scorecard links here with that GD's topic,
+ * length and difficulty; a listed topic is selected in its category, any other goes in the custom box.
+ */
+function initialChoice(retry: RetryChoice) {
+  const listed = retry.topic ? TOPICS.find(t => t.title.toLowerCase() === retry.topic?.toLowerCase()) : undefined
+  return {
+    retrying: retry.topic !== undefined,
+    category: listed?.category ?? ('tech' as TopicCategory),
+    topic: listed?.title ?? TOPICS[0].title,
+    customTopic: retry.topic && !listed ? retry.topic : '',
+    duration: retry.durationMinutes ?? (5 as DurationMinutes),
+    difficulty: retry.difficulty ?? ('medium' as Difficulty),
+  }
+}
 
 function Segmented<T extends string | number>({
   label,
@@ -67,11 +82,13 @@ export function GdSetupPage() {
   const navigate = useNavigate()
   const { state: allowance, now, reload: reloadAllowance, canStart } = useGdAllowance()
 
-  const [category, setCategory] = useState<TopicCategory>('tech')
-  const [topic, setTopic] = useState(TOPICS[0].title)
-  const [customTopic, setCustomTopic] = useState('')
-  const [duration, setDuration] = useState<DurationMinutes>(5)
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium')
+  const [searchParams] = useSearchParams()
+  const [initial] = useState(() => initialChoice(readRetryChoice(searchParams)))
+  const [category, setCategory] = useState<TopicCategory>(initial.category)
+  const [topic, setTopic] = useState(initial.topic)
+  const [customTopic, setCustomTopic] = useState(initial.customTopic)
+  const [duration, setDuration] = useState<DurationMinutes>(initial.duration)
+  const [difficulty, setDifficulty] = useState<Difficulty>(initial.difficulty)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,6 +132,12 @@ export function GdSetupPage() {
         </Link>
         <h1 className="mt-4 text-3xl font-bold text-white">Set up your GD</h1>
         <p className="mt-2 text-zinc-400">Choose what to discuss, for how long, and how tough the panel should be.</p>
+        {initial.retrying && (
+          <p className="mt-4 max-w-2xl rounded-xl border border-violet-400/20 bg-violet-500/[0.08] px-4 py-3 text-sm text-violet-100">
+            Trying this topic again: the topic, length and difficulty are filled in from your last GD. Change anything
+            you like. Your next scorecard will show what changed.
+          </p>
+        )}
 
         {/* Topic */}
         <section aria-labelledby="topic-heading" className="mt-10">

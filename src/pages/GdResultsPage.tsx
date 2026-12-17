@@ -9,13 +9,16 @@ import { Moments } from '../features/gd/components/scorecard/Moments'
 import { ScoreBreakdown } from '../features/gd/components/scorecard/ScoreBreakdown'
 import { ScoreHero } from '../features/gd/components/scorecard/ScoreHero'
 import { ScoringStatus } from '../features/gd/components/scorecard/ScoringStatus'
+import { SinceLastTry } from '../features/gd/components/scorecard/SinceLastTry'
 import { Tips } from '../features/gd/components/scorecard/Tips'
 import { YourNumbers } from '../features/gd/components/scorecard/YourNumbers'
 import { Transcript, type Highlight } from '../features/gd/components/Transcript'
 import type { ChatMessage } from '../features/gd/engine/types'
 import { DIFFICULTY_LABELS, formatDateTime, messageElementId } from '../features/gd/format'
-import { fetchMessages, fetchSession, type GdSession } from '../features/gd/gdApi'
-import type { Scorecard } from '../features/gd/scorecard'
+import { fetchMessages, fetchSession, type GdHistoryItem, type GdSession } from '../features/gd/gdApi'
+import { compareTries, retryLink } from '../features/gd/retry'
+import { SCORE_CATEGORIES, type ScoreCategory, type Scorecard, type ScoredJudgement } from '../features/gd/scorecard'
+import { usePreviousTry } from '../features/gd/usePreviousTry'
 import { useScorecard } from '../features/gd/useScorecard'
 import { useProfile } from '../features/profile/useProfile'
 
@@ -28,6 +31,12 @@ type LoadState =
 /** After a GD: the scorecard (judged on first visit), then the full transcript. */
 export function GdResultsPage() {
   const { sessionId = '' } = useParams()
+  // A fresh page for every GD: "Open that scorecard" goes from one results page to another, and
+  // nothing from the GD you left (its scorecard, its comparison) may show under the new one.
+  return <GdResults key={sessionId} sessionId={sessionId} />
+}
+
+function GdResults({ sessionId }: { sessionId: string }) {
   const { user } = useAuth()
   const { profile } = useProfile(user?.id)
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
@@ -48,6 +57,8 @@ export function GdResultsPage() {
 
   const ended = load.status === 'ready' && load.session.status === 'ended'
   const scorecard = useScorecard(sessionId, ended)
+  // Only once this GD is scored: an earlier try is only worth showing next to a score.
+  const previous = usePreviousTry(load.status === 'ready' ? load.session : null, scorecard.state.status === 'ready')
 
   if (load.status === 'loading') return <FullPageLoader />
   const userName = profile?.display_name ?? 'You'
@@ -76,15 +87,18 @@ export function GdResultsPage() {
             <ResultsHeader session={load.session} />
             <div className="mt-8">
               {scorecard.state.status === 'ready' ? (
-                <ScorecardBody scorecard={scorecard.state.scorecard} />
+                <ScorecardBody scorecard={scorecard.state.scorecard} session={load.session} previous={previous} />
               ) : (
                 <ScoringStatus state={scorecard.state} onRetry={scorecard.retry} />
               )}
             </div>
 
             <div className="mt-10 flex flex-wrap gap-3">
-              <Link to="/app/gd/new" className={buttonClass('primary')}>
-                Start another GD
+              <Link to={retryLink(load.session)} className={buttonClass('primary')}>
+                Try this topic again
+              </Link>
+              <Link to="/app/gd/new" className={buttonClass('secondary')}>
+                Pick a new topic
               </Link>
               <Link to="/app" className={buttonClass('secondary')}>
                 Back to dashboard
@@ -121,11 +135,19 @@ function scrollToMessage(messageId: number) {
   document.getElementById(messageElementId(messageId))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
-function ScorecardBody({ scorecard }: { scorecard: Scorecard }) {
+function ScorecardBody({ scorecard, session, previous }: { scorecard: Scorecard; session: GdSession; previous: GdHistoryItem | null }) {
   const { judgement, metrics } = scorecard
+  const comparison =
+    judgement.status === 'scored' && previous?.categoryScores && previous.overallScore !== null
+      ? compareTries(
+          { overall: previous.overallScore, categories: previous.categoryScores },
+          { overall: judgement.overall, categories: mapScores(judgement.scores) },
+        )
+      : null
   return (
     <div className="space-y-10">
       <ScoreHero judgement={judgement} metrics={metrics} />
+      {comparison && previous && <SinceLastTry comparison={comparison} previous={previous} difficulty={session.difficulty} />}
       {judgement.status === 'scored' && <ScoreBreakdown scores={judgement.scores} />}
       <YourNumbers metrics={metrics} />
       {judgement.status === 'scored' && judgement.best && judgement.weakest && (
@@ -137,6 +159,10 @@ function ScorecardBody({ scorecard }: { scorecard: Scorecard }) {
       <Tips tips={judgement.tips} />
     </div>
   )
+}
+
+function mapScores(scores: ScoredJudgement['scores']): Record<ScoreCategory, number> {
+  return Object.fromEntries(SCORE_CATEGORIES.map(c => [c, scores[c].score])) as Record<ScoreCategory, number>
 }
 
 function TranscriptSection({

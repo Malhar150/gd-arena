@@ -31,6 +31,8 @@ the topic off course, and an evaluator who tells you the truth. GD Arena gives y
   instead of typing it.
 - **A scorecard that quotes you.** Your best and weakest lines word for word, the moment you should have spoken
   up (with a model answer), and three tips you can use in the next GD.
+- **Practice that loops.** **Try this topic again** from any scorecard, and the next scorecard shows what
+  changed since your last try, category by category.
 - **Progress over time.** A dashboard with your score trend and the one skill to work on next.
 
 ## See it
@@ -150,6 +152,8 @@ flowchart LR
   anyone ([how](#voices))
 - [x] **Voices, step 2:** tap the mic and say your point; the panel waits while you talk
   ([how](#speaking-your-points))
+- [x] **Retries:** **Try this topic again** on a scorecard, and a "Since your last try" comparison
+  ([how](#trying-a-topic-again))
 
 ## Daily limits
 
@@ -369,6 +373,8 @@ Then try the parts a script can't, about 10 minutes:
 - [ ] Tap the mic and allow the microphone: whoever is speaking stops, your words appear in the box as you
   talk, and about 2 seconds after you stop they are sent, marked "spoken". Tapping the mic again stops it and
   leaves the words in the box to edit.
+- [ ] On a scorecard, **Try this topic again**: the setup page has the same topic, length and difficulty.
+  Finish that GD: its scorecard has a "Since your last try" section comparing the two.
 
 To prove the two accounts can't see each other's data, run `scripts/check-rls.mjs` (see [Scripts](#scripts)).
 
@@ -713,6 +719,29 @@ The reply is checked before it is saved, and asked for once more if it is unusab
 The function reads your GD with your own login, so Row Level Security proves it is yours, then saves the
 scorecard with the secret key: the browser can read its scorecards but never write one. Judging the same
 GD again returns the saved scorecard without another LLM call.
+
+</details>
+
+### Trying a topic again
+
+Practice works when you act on the tips and check whether they worked, so every scorecard has
+**Try this topic again**, and the next scorecard compares the two tries.
+
+<details>
+<summary>Read more</summary>
+
+- **The link carries the choice.** `retryLink()` in `src/features/gd/retry.ts` builds
+  `/app/gd/new?topic=…&difficulty=…&minutes=…`. The setup page reads it with `readRetryChoice()`, which drops
+  anything that isn't a real choice, so a hand-edited link just shows the normal form. A listed topic is
+  selected in its category; any other goes in the custom box.
+- **Which try it compares with.** `fetchPreviousTry()` in `gdApi.ts` asks for your most recent scored GD on the
+  same topic (ignoring capital letters, matched as plain text, not a pattern) that started before this one.
+  Unfinished and unscored GDs are skipped. Row Level Security keeps it to your own GDs, like every other query.
+- **What it shows.** The overall score and all five categories, before → after, each with a sign (+3, −1, ±0),
+  so the colour only repeats what the text says. If the difficulty changed, it says so, because a Hard panel
+  scores lower than an Easy one.
+- **Tested.** `retry.test.ts` covers the link (punctuation, bad values, over-long topics) and the comparison
+  (gains, drops, ties).
 
 </details>
 

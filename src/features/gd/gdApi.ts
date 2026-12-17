@@ -125,6 +125,30 @@ function toCategoryScores(raw: unknown): Record<ScoreCategory, number> | null {
   return Object.fromEntries(SCORE_CATEGORIES.map(c => [c, scores[c]])) as Record<ScoreCategory, number>
 }
 
+/** Escapes % and _ so a topic can be matched with ILIKE as plain text. */
+const likeLiteral = (text: string) => text.replace(/[\\%_]/g, char => `\\${char}`)
+
+/**
+ * The signed-in user's most recent scored GD on the same topic (ignoring capital letters) that started
+ * before this one, or null if this is their first scored try at it.
+ */
+export async function fetchPreviousTry(gd: Pick<GdSession, 'id' | 'topic' | 'startedAt'>): Promise<GdHistoryItem | null> {
+  const { data, error } = await supabase
+    .from('gd_sessions')
+    .select(HISTORY_SELECT)
+    .ilike('topic', likeLiteral(gd.topic))
+    .eq('status', 'ended')
+    .not('overall_score', 'is', null)
+    .lt('started_at', gd.startedAt)
+    .neq('id', gd.id)
+    .order('started_at', { ascending: false })
+    .limit(1)
+  if (error) throw error
+  const rows = data as unknown as (Tables<'gd_sessions'> & { gd_scorecards: unknown })[]
+  const row = rows[0]
+  return row ? { ...toSession(row), categoryScores: toCategoryScores(row.gd_scorecards) } : null
+}
+
 /** The signed-in user's GDs, newest first. */
 export async function fetchHistory(limit = 100): Promise<GdHistoryItem[]> {
   const { data, error } = await supabase

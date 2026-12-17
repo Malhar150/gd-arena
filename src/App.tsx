@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { FullPageLoader } from './components/FullPageLoader'
+import { ScrollToTop } from './components/ScrollToTop'
 import { GuestOnly, RequireAuth } from './features/auth/RouteGuards'
 
 // Each page is loaded only when it is first visited, which keeps the first download small.
@@ -16,6 +17,7 @@ const GdResultsPage = lazy(() => import('./pages/GdResultsPage').then(m => ({ de
 export default function App() {
   return (
     <Suspense fallback={<FullPageLoader />}>
+      <ScrollToTop />
       <Routes>
         <Route path="/" element={<LandingPage />} />
 
