@@ -307,6 +307,38 @@ describe('GdEngine', () => {
     expect(speakers().at(-1)).toBe('ananya')
     expect(engine.sendUserMessage('too late')).toBe(false)
   })
+  it('while the user is speaking, the panel holds back, then carries on when they stop', async () => {
+    const { engine, requests, speakers } = setup()
+    engine.start()
+    await advance(2_000)
+    engine.setUserSpeaking(true)
+    await advance(15_000)
+    expect(speakers()).toEqual(['ananya'])
+    expect(requests).toHaveLength(0)
+
+    // Nothing was sent, so this is like typing and deleting: the wait that started stretched to 20 s.
+    engine.setUserSpeaking(false)
+    engine.setUserTyping(false)
+    await advance(10_000)
+    expect(speakers()).toContain('vikram')
+    engine.stop()
+  })
+
+  it('on Hard, someone still cuts in on a long spoken point', async () => {
+    const { engine, requests } = setup({ difficulty: 'hard' })
+    engine.start()
+    await advance(2_000)
+    engine.setUserSpeaking(true)
+    await advance(19_000)
+    expect(requests).toHaveLength(0)
+
+    await advance(4_000)
+    expect(requests.map(r => r.reason)).toEqual(['user_typing'])
+    const cutIn = engine.getSnapshot().messages.at(-1)
+    expect(cutIn?.flags.interruptsUser).toBe(true)
+    engine.stop()
+  })
+
   describe('with voices on', () => {
     it('the next panellist waits until the line has been read aloud, then comes in quickly', async () => {
       const { engine } = setup()

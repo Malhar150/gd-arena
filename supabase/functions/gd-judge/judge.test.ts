@@ -269,4 +269,24 @@ describe('buildJudgePrompt', () => {
     expect(prompt).toContain('Filler words: 2')
     expect(prompt).toContain('Share of turns: 43% (3 of 7 messages)')
   })
+
+  it('marks spoken messages, and the instructions say to forgive speech-to-text slips', () => {
+    const messages = [
+      line('ananya', 'Good morning, everyone. The floor is open.'),
+      line('user', 'phones help students take notes', { spoken: true }),
+      line('user', 'To conclude, phones should stay but with rules.', { isConclusion: true, spoken: true }),
+    ]
+    const prompt = buildJudgePrompt({
+      topic: 'Phones in class',
+      difficulty: 'easy',
+      durationMinutes: 5,
+      endedEarly: false,
+      userName: 'Riya',
+      messages,
+      metrics: computeMetrics(messages),
+    })
+    expect(prompt).toContain('[Y1] Riya (spoken): phones help')
+    expect(prompt).toContain('[Y2] Riya (conclusion, spoken): To conclude')
+    expect(buildJudgeSystemPrompt('Riya', computeMetrics(messages))).toContain('obviously misheard')
+  })
 })

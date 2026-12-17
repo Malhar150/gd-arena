@@ -70,7 +70,9 @@ export function buildJudgeSystemPrompt(userName: string, metrics: GdMetrics): st
 Five AI participants, known only by letters (${SPEAKER_NAMES.ananya} is the moderator; ${PANELLISTS} argue), discussed a topic with one human candidate, ${userName}.
 Refer to them by their letter ("C's point about costs"). Don't start a sentence with ${SPEAKER_NAMES.ananya}'s letter, because it reads like the word "A": write "the moderator" instead.
 You evaluate ONLY ${userName}. The AI participants are not being judged.
-The GD happens in a text chat: everyone types their lines. Never mention voice, tone of voice, unmuting or body language.
+The GD happens in a chat. The candidate types or speaks; spoken messages are turned into text by speech recognition and marked (spoken).
+In a spoken message, ignore missing punctuation, odd capitals and words that were obviously misheard, and judge the ideas and how they are argued.
+You only have the transcript, so never comment on tone of voice, pace, accent, unmuting or body language.
 
 Be honest and strict, like a real campus placement panel. An average candidate scores 5 or 6 in a category.
 8 or more needs clear evidence in the transcript; 9 and 10 are rare. Never inflate scores to be kind:
@@ -138,7 +140,8 @@ export function buildJudgePrompt(ctx: JudgeContext): string {
   const lines = ctx.messages.map(message => {
     const label = labels.get(message.id)
     if (message.speaker === 'user') {
-      const tag = message.flags.isConclusion ? ' (conclusion)' : ''
+      const tags = [message.flags.isConclusion && 'conclusion', message.flags.spoken && 'spoken'].filter(Boolean)
+      const tag = tags.length > 0 ? ` (${tags.join(', ')})` : ''
       return `[${label}] ${ctx.userName}${tag}: ${message.content}`
     }
     const name = SPEAKER_NAMES[message.speaker as AiSpeaker] ?? message.speaker

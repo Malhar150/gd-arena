@@ -8,7 +8,7 @@ export interface TranscriptMessage {
   id: number
   speaker: string
   content: string
-  flags: { interruptsUser?: boolean; invitesUser?: boolean; isConclusion?: boolean }
+  flags: { interruptsUser?: boolean; invitesUser?: boolean; isConclusion?: boolean; spoken?: boolean }
   createdAt: string
 }
 

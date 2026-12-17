@@ -12,6 +12,8 @@ export interface MessageFlags {
   invitesUser?: boolean
   /** The user's message in the conclusion round. */
   isConclusion?: boolean
+  /** The user's message came (at least partly) from the microphone, turned into text by the browser. */
+  spoken?: boolean
 }
 
 export interface ChatMessage {

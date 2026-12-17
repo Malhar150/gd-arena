@@ -63,6 +63,7 @@ function toFlags(json: Json): MessageFlags {
     ...(raw.interruptsUser === true ? { interruptsUser: true } : {}),
     ...(raw.invitesUser === true ? { invitesUser: true } : {}),
     ...(raw.isConclusion === true ? { isConclusion: true } : {}),
+    ...(raw.spoken === true ? { spoken: true } : {}),
   }
 }
 

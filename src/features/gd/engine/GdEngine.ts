@@ -2,9 +2,10 @@
 // one by one with a typing indicator, and runs the end-of-GD flow.
 //
 // It is plain TypeScript with no React in it. The room page subscribes to snapshots, and the
-// only ways in are sendUserMessage(), setUserTyping(), setAway(), setPanelSpeaking() and endNow().
-// Voices sit outside the engine: the room reads each new line aloud and calls setPanelSpeaking()
-// so the next line waits for it. Recognised speech can go into sendUserMessage() like typed text.
+// only ways in are sendUserMessage(), setUserTyping(), setUserSpeaking(), setAway(), setPanelSpeaking()
+// and endNow(). Voices sit outside the engine: the room reads each new line aloud and calls
+// setPanelSpeaking() so the next line waits for it, and the user's recognised speech arrives through
+// sendUserMessage() like typed text.
 //
 // A tick runs every 250 ms and moves things forward. Keeping all timing in one place, driven by
 // an injectable clock, makes the flow easy to follow and to test.
@@ -82,6 +83,8 @@ export class GdEngine {
   // Waiting for the user (after the opening or an invite), and the Easy-mode polite hold.
   private holdUntil = 0
   private typingSince: number | null = null
+  /** The user's microphone is on: the panel holds back except for a cut-in. */
+  private userSpeaking = false
   private cutInDecided = false
 
   // Inviting a silent user.
@@ -162,10 +165,10 @@ export class GdEngine {
   }
 
   /**
-   * The single entry point for everything the user says. Returns false if the message was not
-   * accepted: empty, before the moderator has opened, or once the GD is closing.
+   * The single entry point for everything the user says, typed or spoken. Returns false if the message
+   * was not accepted: empty, before the moderator has opened, or once the GD is closing.
    */
-  sendUserMessage(text: string): boolean {
+  sendUserMessage(text: string, options: { spoken?: boolean } = {}): boolean {
     const content = text.trim().slice(0, LIMITS.lineLength)
     const phase = this.snapshot.phase
     if (!content || this.snapshot.messages.length === 0 || phase === 'ending' || phase === 'ended') return false
@@ -178,7 +181,12 @@ export class GdEngine {
     this.silentSinceInvite = 0
     this.invitesSinceUserSpoke = 0
     this.holdUntil = 0
-    this.publish({ speaker: 'user', content, flags: { source: 'user', ...(isConclusion ? { isConclusion: true } : {}) } })
+    const flags: MessageFlags = {
+      source: 'user',
+      ...(isConclusion ? { isConclusion: true } : {}),
+      ...(options.spoken ? { spoken: true } : {}),
+    }
+    this.publish({ speaker: 'user', content, flags })
 
     if (isConclusion) {
       this.close('time_up', SCRIPT.closing())
@@ -202,6 +210,17 @@ export class GdEngine {
     const pace = PACE[this.settings.difficulty]
     if (pace.politeHoldMs > 0) this.holdUntil = Math.max(this.holdUntil, now + pace.politeHoldMs)
     else if (now < this.holdUntil) this.holdUntil = now + CUT_IN_AFTER_TYPING_SECONDS * 1000
+  }
+
+  /**
+   * Voice input: true while the user's microphone is on. The panel holds back while you speak, as people
+   * do in a real GD; on Medium and Hard someone may still cut in once you have gone on for a while (the
+   * same rule as for typing). Speaking counts as typing; once the mic is off, setUserTyping() says
+   * whether there is still unsent text.
+   */
+  setUserSpeaking(speaking: boolean): void {
+    this.userSpeaking = speaking
+    if (speaking) this.setUserTyping(true)
   }
 
   /**
@@ -329,17 +348,18 @@ export class GdEngine {
     if (this.snapshot.typingSpeaker) this.update({ typingSpeaker: null })
   }
 
-  /** Easy mode and invitations: the panel holds back while waiting for the user. */
+  /** Easy mode, invitations and the user speaking: the panel holds back while waiting for the user. */
   private isHolding(now: number): boolean {
-    return this.snapshot.phase === 'discussion' && now < this.holdUntil
+    return this.snapshot.phase === 'discussion' && (now < this.holdUntil || this.userSpeaking)
   }
 
   private advanceLines(now: number): void {
     // Nobody starts while a line is still being read aloud.
     if (this.speakingSince !== null) return
 
+    // A cut-in is the one line that doesn't wait for the user.
     if (this.typing) {
-      if (now >= this.typing.showAt && !this.isHolding(now)) {
+      if (now >= this.typing.showAt && (!this.isHolding(now) || this.typing.flags.interruptsUser)) {
         const { speaker, message, flags } = this.typing
         this.typing = null
         this.publish({ speaker, content: message, flags })
@@ -348,7 +368,7 @@ export class GdEngine {
     }
 
     const next = this.queue[0]
-    if (!next || this.isHolding(now)) return
+    if (!next || (this.isHolding(now) && !next.flags.interruptsUser)) return
     this.queue.shift()
     let showAt: number
     if (this.lastLineSpoken) {

@@ -23,8 +23,9 @@ const DIFFICULTY_HINTS: Record<Difficulty, string> = {
 
 const MIN_TOPIC_LENGTH = 3
 
-/** The browser can read the panel's lines aloud (see features/gd/voice). */
+/** The browser can read the panel's lines aloud, and turn your speech into text (see features/gd/voice). */
 const CAN_SPEAK = typeof window !== 'undefined' && 'speechSynthesis' in window
+const CAN_LISTEN = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
 
 function Segmented<T extends string | number>({
   label,
@@ -254,8 +255,12 @@ export function GdSetupPage() {
             </button>
           </div>
           <GdAllowanceNote state={allowance} now={now} onRetry={reloadAllowance} compact={canStart} className="mt-3" />
-          {CAN_SPEAK && (
-            <p className="mt-2 text-xs text-zinc-500">The panel speaks out loud, so headphones help. You can mute it in the room.</p>
+          {(CAN_SPEAK || CAN_LISTEN) && (
+            <p className="mt-2 text-xs text-zinc-500">
+              {CAN_SPEAK && 'The panel speaks out loud, so headphones help. You can mute it in the room. '}
+              {CAN_LISTEN &&
+                "To speak instead of typing, tap the mic in the room. Your browser sends your voice to its speech service (Google's in Chrome, Microsoft's in Edge) to turn it into text; only the text is saved."}
+            </p>
           )}
           {error && (
             <p role="alert" className="mt-2 text-sm text-red-300">

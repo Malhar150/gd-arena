@@ -26,8 +26,9 @@ the topic off course, and an evaluator who tells you the truth. GD Arena gives y
 
 - **A panel with personalities.** One moderator, one bully, one analyst, one quiet thinker and one who
   wanders off-topic. They interrupt you, invite you in when you go quiet, and argue back.
-- **A panel you can hear.** Each panellist reads their lines aloud in their own voice (Indian English where
-  your browser has it), and they wait for each other to finish. Mute them any time.
+- **A panel you can hear, and talk to.** Each panellist reads their lines aloud in their own voice (Indian
+  English where your browser has it), and they wait for each other to finish. Tap the mic to say your point
+  instead of typing it.
 - **A scorecard that quotes you.** Your best and weakest lines word for word, the moment you should have spoken
   up (with a model answer), and three tips you can use in the next GD.
 - **Progress over time.** A dashboard with your score trend and the one skill to work on next.
@@ -147,7 +148,8 @@ flowchart LR
 - [x] **CI:** lint, tests, build, the secret scan and an Edge Function type check on every push and pull request
 - [x] **Voices, step 1:** the panel reads its lines aloud, each in their own voice, and nobody talks over
   anyone ([how](#voices))
-- [ ] **Voices, step 2:** say your points out loud instead of typing them
+- [x] **Voices, step 2:** tap the mic and say your point; the panel waits while you talk
+  ([how](#speaking-your-points))
 
 ## Daily limits
 
@@ -364,6 +366,9 @@ Then try the parts a script can't, about 10 minutes:
   "2 of 3 GDs left".
 - [ ] With sound on, in Chrome or Edge: the panellists speak one at a time, the one speaking shows "speaking…",
   sending a message stops them, and **Voices** in the top bar mutes them.
+- [ ] Tap the mic and allow the microphone: whoever is speaking stops, your words appear in the box as you
+  talk, and about 2 seconds after you stop they are sent, marked "spoken". Tapping the mic again stops it and
+  leaves the words in the box to edit.
 
 To prove the two accounts can't see each other's data, run `scripts/check-rls.mjs` (see [Scripts](#scripts)).
 
@@ -574,6 +579,9 @@ A plain TypeScript class runs the clock and the pacing; rules the model must not
 - With [voices](#voices) on, the room calls `setPanelSpeaking()` while a line is read aloud. The next line waits
   for it and then comes in after about a second, and waits that a line starts (your turn after an invitation,
   the conclusion countdown) count from when it has been heard, not from when it appeared.
+- While your mic is on, the room calls `setUserSpeaking()` and the panel holds back. Speaking counts as typing,
+  so on Medium and Hard someone may still cut in once you have gone on for 20 seconds; only a cut-in line
+  gets past the hold.
 - After inviting you, the panel waits 12 / 7 / 5 seconds (Easy / Medium / Hard) before moving on, and
   longer while you are typing.
 - **The panel waits while the tab is hidden.** Browsers wake background tabs only about once a minute, which
@@ -625,6 +633,42 @@ The panel speaks with the voices built into your browser: no API key, no extra s
 | `src/features/gd/voice/PanelVoice.ts` | Reads lines aloud and reports start and end; handles blocked or missing voices |
 | `src/features/gd/voice/browserSpeech.ts` | The only file that touches the browser's `speechSynthesis` |
 | `src/features/gd/voice/usePanelVoice.ts` | Connects it to the room: new lines, mute, cutting in, "End GD" |
+
+</details>
+
+### Speaking your points
+
+Tap the mic next to the message box and talk. Your words appear in the box as you speak, and about 2 seconds
+after you stop, they are sent. Also free: the browser's own speech-to-text, no API key.
+
+<details>
+<summary>Read more</summary>
+
+- **Where it comes from.** `SpeechRecognition` (Chrome, Edge and Safari still call it
+  `webkitSpeechRecognition`), the other half of the Web Speech API. Firefox doesn't have it, so the mic
+  button only shows where it works. It listens in Indian English (`en-IN`) and falls back to US English.
+- **One turn at a time.** The mic is on only while you hold the floor, so it never hears the panel's voices.
+  Tapping it stops whoever is speaking. While it is on, the panel waits, as people do in a real GD.
+- **When it sends.** After a 2-second pause (`PAUSE_TO_SEND_MS` in `SpeechInput.ts`), with a capital letter and
+  a full stop added. Tap the mic again to stop early: the words stay in the box to fix and send. Anything you
+  typed before tapping the mic stays in front of what you say.
+- **Cut-ins still happen.** On Medium and Hard someone may cut in after 20 seconds, as with typing. The mic
+  then stops and your words stay in the box.
+- **The judge knows.** Spoken messages are saved with `spoken: true` and marked "spoken" in the transcript.
+  The judge is told to ignore missing punctuation and misheard words in them, and never to comment on your
+  voice, accent or pace: it only has the text.
+- **If something goes wrong** (the mic is blocked, there is no mic, the service is unreachable, or it heard
+  nothing), a short note under the box says what happened, and typing always works.
+- **Privacy.** Chrome sends your voice to Google, and Edge to Microsoft, to turn it into text; Safari may
+  do it on the device. GD Arena never gets the audio, only the text, and saves it like a typed message.
+  The setup page says this before you start.
+
+| File | What it does |
+| --- | --- |
+| `src/features/gd/voice/SpeechInput.ts` | One spoken turn: listens, restarts if the browser stops early, sends after a pause, explains errors |
+| `src/features/gd/voice/speechText.ts` | Joins the pieces the browser hears and tidies the final text |
+| `src/features/gd/voice/browserRecognition.ts` | The only file that touches the browser's `SpeechRecognition` |
+| `src/features/gd/voice/useSpeechInput.ts` | Connects it to the message box (`Composer.tsx`) |
 
 </details>
 
@@ -779,8 +823,9 @@ Yes. Rewrite `supabase/functions/_shared/llm.ts`; nothing else talks to the prov
 <details>
 <summary><b>Can I speak instead of typing?</b></summary>
 
-Not yet. The panel already speaks its lines aloud ([Voices](#voices)); saying your own points out loud is the
-next step. Until then you type.
+Yes, in Chrome, Edge and Safari. Tap the mic next to the message box, allow the microphone, and talk; your
+point is sent about 2 seconds after you stop. You can mix the two: type the start, then say the rest. See
+[Speaking your points](#speaking-your-points).
 
 </details>
 
@@ -844,3 +889,6 @@ docs/readme/           the screenshots and GIF in this README
 - The SMTP app password lives only in Supabase's SMTP settings, never in this repository or the browser.
 - Panel voices come from the browser. Online voices send the panel's lines to Google or Microsoft to be
   spoken ([details](#voices)); muting keeps them on the device.
+- Speech-to-text also comes from the browser: Chrome sends your voice to Google and Edge to Microsoft. The app
+  never receives audio, only the text, and the mic is on only while you tap it
+  ([details](#speaking-your-points)).

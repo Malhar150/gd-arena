@@ -32,6 +32,8 @@ export interface PanelVoiceControls {
   problem: VoiceProblem | null
   /** Call from a click: lets a browser that blocked speech play it. */
   unlock(): void
+  /** Cut off whoever is speaking (the user has taken the floor). */
+  silence(): void
 }
 
 /**
@@ -85,6 +87,7 @@ export function usePanelVoice(engine: GdEngine | null, snapshot: GdSnapshot | nu
     [voice],
   )
   const unlock = useCallback(() => voice?.unlock(), [voice])
+  const silence = useCallback(() => voice?.stop(), [voice])
 
   const on = enabled && voice !== null
   return {
@@ -95,5 +98,6 @@ export function usePanelVoice(engine: GdEngine | null, snapshot: GdSnapshot | nu
     speakingMessageId: on ? state.lineId : null,
     problem: on ? state.problem : null,
     unlock,
+    silence,
   }
 }

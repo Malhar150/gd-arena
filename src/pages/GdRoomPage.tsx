@@ -244,9 +244,15 @@ export function GdRoomPage() {
           />
           <Composer
             disabled={closing || snapshot.messages.length === 0}
-            placeholder={concluding ? 'Write your conclusion…' : 'Make your point… (Enter to send, Shift+Enter for a new line)'}
-            onSend={text => engine.sendUserMessage(text)}
+            placeholder={concluding ? 'Write your conclusion…' : 'Make your point… (Enter sends)'}
+            onSend={(text, spoken) => engine.sendUserMessage(text, { spoken })}
             onTypingChange={typing => engine.setUserTyping(typing)}
+            onSpeakingChange={speaking => {
+              // You have the floor: the panel holds back and whoever was talking stops.
+              engine.setUserSpeaking(speaking)
+              if (speaking) voice.silence()
+            }}
+            panelSpeaking={voice.speaker !== null}
           />
         </main>
       </div>

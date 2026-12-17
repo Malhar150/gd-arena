@@ -24,7 +24,7 @@ const JUDGE_MODEL = Deno.env.get('GEMINI_JUDGE_MODEL') ?? MODEL
 const ATTEMPTS = 2
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type FlagsJson = { interruptsUser?: unknown; invitesUser?: unknown; isConclusion?: unknown } | null
+type FlagsJson = { interruptsUser?: unknown; invitesUser?: unknown; isConclusion?: unknown; spoken?: unknown } | null
 
 /** Supabase's Edge Runtime can finish work after the response has been sent. */
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
@@ -43,6 +43,7 @@ function toTranscript(row: { id: number; speaker: string; content: string; flags
       interruptsUser: flags?.interruptsUser === true,
       invitesUser: flags?.invitesUser === true,
       isConclusion: flags?.isConclusion === true,
+      spoken: flags?.spoken === true,
     },
     createdAt: row.created_at,
   }

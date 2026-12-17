@@ -62,6 +62,7 @@ function MessageRow({
           {message.flags.interruptsUser && <Badge tone="red">{name} cut in</Badge>}
           {message.flags.invitesUser && <Badge tone="violet">asked you</Badge>}
           {message.flags.isConclusion && <Badge tone="zinc">your conclusion</Badge>}
+          {message.flags.spoken && <Badge tone="zinc">spoken</Badge>}
           {highlights.map(highlight => (
             <Badge key={highlight} tone={HIGHLIGHT_STYLE[highlight].tone}>
               {HIGHLIGHT_STYLE[highlight].label}
